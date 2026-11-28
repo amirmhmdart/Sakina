@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical|end" android:padding="16dp" android:background="@drawable/widget_bg" android:layoutDirection="rtl">
+  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ø§Ù„ØµÙ„Ø§Ø© Ø§Ù„Ù‚Ø§Ø¯Ù…Ø©" android:textColor="#C9B6FF" android:textSize="12sp" />
+  <TextView android:id="@+id/w_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ø³ÙƒÙŠÙ†Ø©" android:textColor="#F5F1FA" android:textSize="24sp" android:fontFamily="sans-serif-light" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/w_time" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="" android:textColor="#B8F5F1FA" android:textSize="13sp" />
+    <Chronometer android:id="@+id/w_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFC48A" android:textSize="22sp" android:fontFamily="sans-serif-light" />
+  </LinearLayout>
+</LinearLayout>

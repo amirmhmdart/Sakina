@@ -1,0 +1,156 @@
+<p align="center"><img src="docs/cover.jpg" alt="سكينة · Sakina: الصلاة والقرآن والأذكار، من غير دوشة" width="100%"></p>
+
+<div dir="rtl">
+
+# سكينة · Sakina
+
+**الصلاة والقرآن والأذكار، من غير دوشة.**
+أبلكيشن هادي لكل يوم على أندرويد، وعلى ساعتك كمان. مجاني، من غير إعلانات، ومن غير تتبّع.
+
+> **نسخة ⁦0.9.2 beta⁩**: متاحة دلوقتي للتجربة والاقتراحات. قريبًا على Google Play.
+> [نزّل آخر نسخة من صفحة الـ Releases](https://github.com/amirmhmdart/Sakina/releases)
+
+## فيه إيه
+
+- **مواقيت صلاة مظبوطة بالدقيقة**: بتتحسب على الموبايل نفسه من غير نت، ومظبوطة على مواقيت المصلّي (الفجر 20°، العشاء 17.5°). وفيه طرق حساب لكل البلاد وتعديل لكل صلاة لو حبيت.
+- **الأذان في وقته حتى والموبايل في إيدك**: مشغّل أذان خاص بيظهر كإشعار عائم فوق أي حاجة. تدوس عليه يفتح شاشة الأذان، تسحبه يقف. ليه صوت لوحده، وتقدر تخلّيه يشتغل حتى في الصامت وعدم الإزعاج. و10 أصوات أذان منهم أذان الشيخ محمد رفعت.
+- **تذكيرات هادية مش زحمة**: منظّم بيحط حد أقصى للتذكيرات في اليوم، ويسكت في ساعات الهدوء، ويبعد عن وقت الأذان، ومبيفكّركش بأذكار قريتها خلاص. وبيفكّرك بالمناسبات (عرفة، العيد، عاشوراء، الأيام البيض…) وكل واحدة بمصدرها.
+- **القرآن**: قارئ سور ومصحف المدينة كامل 604 صفحة بخط مجمع الملك فهد. دوس على أي آية تلاقي التفسير والترجمة والاستماع والحفظ والمشاركة. وتلاوة آية بآية من أكتر من قارئ، مع سرعة وتكرار ومؤقّت نوم.
+- **بيفتكر وقفت فين**: بيرجّعك للآية اللي وقفت عندها بالظبط.
+- **ختمة بتمشي لوحدها**: ورد يومي بيتحسب من قرايتك، و30 نجمة واحدة لكل جزء، ودعاء الختم لما تخلّص.
+- **أذكار وأدعية كل واحد فيها بمصدره**: من حصن المسلم والقرآن، ومفيش ذكر من غير مصدر.
+- **القبلة**، والتقويم الهجري، والعدّ التنازلي للمناسبات، والسبحة، والقضاء، والزكاة.
+- **نسخة احتياطية على حساب Google** (اختياري) عشان تنقل سجلّك لموبايل تاني.
+- **تطبيق للساعة (Wear OS 3 وأحدث)**: الصلاة الجاية، والمواقيت مع زرار «صلّيت» اللي بيتزامن مع الموبايل، والسبحة بالـ bezel، والأذكار، والقبلة، وتنبيه الأذان على إيدك، وTile وComplication على الواجهة.
+
+## من جوّه الأبلكيشن
+
+<table>
+<tr>
+<td align="center"><img src="docs/phone/today.jpg" width="200"><br>اليوم</td>
+<td align="center"><img src="docs/phone/quran.jpg" width="200"><br>القرآن</td>
+<td align="center"><img src="docs/phone/mushaf.jpg" width="200"><br>المصحف</td>
+<td align="center"><img src="docs/phone/adhkar.jpg" width="200"><br>الأذكار</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/phone/qibla.jpg" width="200"><br>القبلة</td>
+<td align="center"><img src="docs/phone/khatma.jpg" width="200"><br>الختمة</td>
+<td align="center"><img src="docs/phone/adhan.jpg" width="200"><br>الأذان والتنبيهات</td>
+<td align="center"><img src="docs/phone/notifications.jpg" width="200"><br>جرّب الإشعارات</td>
+</tr>
+</table>
+
+## وعلى الساعة
+
+<table>
+<tr>
+<td align="center"><img src="docs/watch/home.png" width="150"><br>الصلاة الجاية</td>
+<td align="center"><img src="docs/watch/prayers.png" width="150"><br>«صلّيت»</td>
+<td align="center"><img src="docs/watch/tasbih.png" width="150"><br>السبحة</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/watch/adhkar.png" width="150"><br>الأذكار</td>
+<td align="center"><img src="docs/watch/reader.png" width="150"><br>قراءة الذكر</td>
+<td align="center"><img src="docs/watch/qibla.png" width="150"><br>القبلة</td>
+</tr>
+</table>
+
+<sub>كل الصور دي شاشات حقيقية من الأبلكيشن، مش تصميم. صور الساعة متصوّرة من Galaxy Watch6.</sub>
+
+## التثبيت
+
+**على الموبايل:** نزّل ملف `Sakina-…-phone.apk` من [الـ Releases](https://github.com/amirmhmdart/Sakina/releases) وافتحه. أندرويد هيطلب منك تسمح بالتثبيت من المصدر ده مرة واحدة. النسخ الجديدة بتتثبّت فوق القديمة عادي ومن غير ما بياناتك تضيع.
+
+**على الساعة** (Wear OS 3 وأحدث، ولازم سكينة تكون متثبّتة على الموبايل الأول):
+
+1. على الساعة: الإعدادات ← حول الساعة ← البرامج ← اضغط على «إصدار البرنامج» 5 مرات لحد ما خيارات المطوّر تتفتح.
+2. الإعدادات ← خيارات المطوّر ← شغّل «تصحيح ADB» و«التصحيح اللاسلكي»، وخلّي الساعة والكمبيوتر على نفس الواي فاي.
+3. من «التصحيح اللاسلكي» اختار «إقران جهاز جديد» واكتب على الكمبيوتر:
+
+</div>
+
+```bash
+adb pair <IP>:<pairing-port> <code>
+adb connect <IP>:<port>
+adb install Sakina-0.9.2-beta-watch.apk
+```
+
+<div dir="rtl">
+
+## الخصوصية
+
+مفيش إعلانات، ومفيش أدوات تتبّع أو تحليلات. المواقيت بتتحسب على الموبايل، وموقعك مبيخرجش منه. الحاجة الوحيدة اللي بتتبعت برّه هي النسخة الاحتياطية لو أنت اخترت تسجّل بحساب Google، وبتتحفظ في حسابك أنت بس.
+
+## الحقوق والمصادر
+
+- **نص القرآن**: الرسم العثماني، مرخّص [CC BY-SA 4.0](assets/quran/LICENSE.txt).
+- **خطوط القرآن والأذكار** (KFGQPC Uthmanic Hafs وUthman Taha Naskh): من مجمع الملك فهد لطباعة المصحف الشريف. **طلب إذن الاستخدام لسه مستنّي الرد**، ولو الإذن مجاش هنغيّر الخطوط قبل النشر على Google Play. الخطوط دي **مش موجودة في الكود المنشور هنا**، وموجودة بس جوه الأبلكيشن.
+- **ملفات الأذان الصوتية**: تسجيلات لمؤذنين معروفين متجمّعة من مواقع عامة، **للاستخدام الشخصي بس**، ومش مرخّصة لإعادة التوزيع التجاري. هنراجعها قبل النشر الرسمي. ومش موجودة في الكود المنشور هنا.
+- **التلاوات**: mp3quran.net وeveryayah.com. **التفسير والترجمة**: alquran.cloud.
+- **الأذكار**: حصن المسلم (hisnmuslim.com)، وكل ذكر مكتوب جنبه مصدره.
+- **حساب المواقيت**: مكتبة `adhan` على الموبايل و`adhan2` على الساعة.
+- **خطوط الواجهة**: IBM Plex Sans Arabic وNoto Naskh Arabic وAmiri Quran (SIL Open Font License).
+
+## المطوّر
+
+أمير محمد · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/)
+لو عندك اقتراح أو لقيت مشكلة، افتح [Issue](https://github.com/amirmhmdart/Sakina/issues) أو ابعتلي.
+
+</div>
+
+---
+
+## English
+
+**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 0.9.2 beta**, open for testing and feedback. Google Play is coming soon.
+
+### Features
+
+- **Prayer times** computed on the device, tuned to match AlMosaly's times for Egypt (Fajr 20°, Isha 17.5°), with methods for every region and offsets for each prayer.
+- **Adhan player**: a native player with a floating heads-up notification (tap to open the adhan screen, swipe to stop), its own volume, an option to play through silent mode and Do Not Disturb, and 10 voices including Sheikh Muhammad Refaat.
+- **Calm reminder planner**: a daily cap, quiet hours, spacing away from the adhan, no reminder for adhkar you've already read, and occasions (Arafah, Eid, Ashura, the white days…) each with its source.
+- **Qur'an**: a surah reader and the full 604-page Madinah mushaf. Tap any ayah for tafsir, translation, audio, saving or sharing. Ayah-by-ayah recitation with speed, repeat and a sleep timer.
+- **Reading stop**: Sakina takes you back to the exact ayah you stopped at.
+- **Khatma** that follows your reading by itself: a daily wird, 30 stars (one per juz), and du'a khatm when you finish.
+- **Adhkar and duas**, each with its source (Hisn al-Muslim, the Qur'an).
+- **Qibla**, Hijri calendar, occasion countdown, tasbih, qada and zakat.
+- **Optional Google backup** (Firebase) to move your record to another phone.
+- **Wear OS app** (Wear OS 3+): the next prayer, the day's prayers with a «صلّيت» (prayed) button synced to the phone, tasbih with the bezel, adhkar, qibla, the adhan on your wrist, a tile and a complication.
+
+### Install
+
+- **Phone**: download `Sakina-…-phone.apk` from [Releases](https://github.com/amirmhmdart/Sakina/releases) and open it. Updates install over the previous version and keep your data.
+- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-0.9.2-beta-watch.apk`.
+
+### Build
+
+Requirements: Flutter (stable), JDK 17 (JDK 21 for the watch module's unit tests), Android SDK 37.
+
+```bash
+flutter pub get
+flutter build apk --release --split-per-abi
+```
+
+Not in this repository, by design:
+
+- `android/app/google-services.json`: create your own Firebase project (Android app `app.sakina.app`, Google sign-in enabled) and put its config here. Without it the app still runs, but account features stay off.
+- `keys/`: the signing key. Without it, builds are signed with your local debug key.
+- The adhan recordings (`android/app/src/main/res/raw/`) and the KFGQPC fonts (`assets/fonts/UthmanicHafs1Ver18.ttf`, `UthmanTN1-Ver10.otf`, `UthmanTN1B-Ver10.otf`, and `android/wear/src/main/res/font/uthman.otf`), for licensing reasons. See `NOT_INCLUDED.md` in those folders. Add your own files with the same names to build.
+
+Screen previews: `flutter test test/screens_test.dart --update-goldens`. Prayer-time accuracy: `flutter test test/prayer_times_test.dart`.
+
+### Privacy
+
+No ads, no analytics, no trackers. Prayer times are computed on the device and your location never leaves it. The only thing sent anywhere is the optional backup, and only if you sign in with Google. It is stored in your own account.
+
+### Credits and licences
+
+- **Qur'an text**: Uthmani script, [CC BY-SA 4.0](assets/quran/LICENSE.txt).
+- **Qur'an and adhkar fonts** (KFGQPC Uthmanic Hafs, Uthman Taha Naskh): King Fahd Glorious Qur'an Printing Complex. **We have asked for permission and are still waiting for a reply.** If it isn't granted, the fonts will be replaced before the Play Store release. These fonts are **not included in this repository**, only in the app.
+- **Adhan recordings**: well-known muezzins, collected from public sources, **for personal use only** and not licensed for commercial redistribution. They will be reviewed before the official release. They are not included in this repository.
+- **Recitations**: mp3quran.net, everyayah.com. **Tafsir and translation**: alquran.cloud.
+- **Adhkar**: Hisn al-Muslim (hisnmuslim.com). Every dhikr shows its source.
+- **Prayer-time math**: `adhan` (phone) and `adhan2` (watch).
+- **UI fonts**: IBM Plex Sans Arabic, Noto Naskh Arabic, Amiri Quran (SIL Open Font License).
+
+Developer: Amir Mohamed · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/)

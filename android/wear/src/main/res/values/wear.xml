@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- lets the phone know Sakina is installed on this watch -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>sakina_watch</item>
+    </string-array>
+    <string name="app_name">سكينة</string>
+    <string name="tile_label">الصلاة القادمة</string>
+    <string name="complication_label">سكينة · الصلاة القادمة</string>
+    <style name="Sakina" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
