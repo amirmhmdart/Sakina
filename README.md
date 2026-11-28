@@ -12,7 +12,8 @@
 
 ## فيه إيه
 
-- **سما واحدة حيّة**: خلفية التطبيق سما بتتغيّر مع وقت اليوم في مدينتك، من الفجر للشروق للضهر للمغرب، وبالليل هلال ونجوم وسحب خفيفة. والتابات كلها ثابتة بالبيكسل.
+- **سما واحدة حيّة**: خلفية التطبيق سما بتتغيّر مع وقت اليوم في مدينتك، من الفجر للشروق للضهر للمغرب، وبالليل سما بنفسجي فيها هلال ونجوم وسحب خفيفة وشهاب معدّي كل شوية. والتابات كلها ثابتة بالبيكسل.
+- **المصحف مظبوط من الجنبين** زي المصحف المطبوع.
 - **10 ويدجتس للشاشة الرئيسية**: الصلاة الجاية، الخمس صلوات، رحلة الشمس، اليوم، التقويم الهجري، سطر شفاف، ذكر الوقت، السبحة، وِردك، وصلّيت؟.
 - **صامت وقت الصلاة** (اختياري): الموبايل بيبقى صامت أو هزاز لوحده بعد كل أذان، وبيرجع زي ما كان لما الصلاة تخلص.
 - **مواقيت صلاة مظبوطة بالدقيقة**: بتتحسب على الموبايل نفسه من غير نت، ومظبوطة على مواقيت المصلّي (الفجر 20°، العشاء 17.5°). وفيه طرق حساب لكل البلاد وتعديل لكل صلاة لو حبيت.
@@ -113,7 +114,8 @@ adb install Sakina-0.9.2-beta-watch.apk
 
 ### Features
 
-- **One living sky**: the background is a single sky that follows the time of day in your city (fajr glow, sunrise behind the hill, the sun at dhuhr, a red maghrib, a crescent with stars and thin clouds at night), shared by every tab, pixel for pixel.
+- **One living sky**: the background is a single sky that follows the time of day in your city (fajr glow, sunrise behind the hill, the sun at dhuhr, a red maghrib, a purple night with a crescent, stars, thin clouds and the odd shooting star), shared by every tab, pixel for pixel.
+- **Justified Qur'an text**: the mushaf and surah reader now run edge to edge, like a printed mushaf.
 - **10 home-screen widgets**: next prayer, the five prayers, the sun's path, Today, Hijri calendar, a transparent line, dhikr of the time, tasbih, wird (opens the exact ayah) and «صلّيت؟».
 - **Quiet during prayer** (optional): the phone goes silent or vibrate after each adhan and comes back as it was when the prayer is over.
 - **Update notice**: Sakina tells you when a new version is out, with what's new.
