@@ -7,11 +7,14 @@
 **الصلاة والقرآن والأذكار، من غير دوشة.**
 أبلكيشن هادي لكل يوم على أندرويد، وعلى ساعتك كمان. مجاني، من غير إعلانات، ومن غير تتبّع.
 
-> **نسخة ⁦0.9.2 beta⁩**: متاحة دلوقتي للتجربة والاقتراحات. قريبًا على Google Play.
+> **نسخة ⁦0.9.3 beta⁩**: متاحة دلوقتي للتجربة والاقتراحات. قريبًا على Google Play.
 > [نزّل آخر نسخة من صفحة الـ Releases](https://github.com/amirmhmdart/Sakina/releases)
 
 ## فيه إيه
 
+- **سما واحدة حيّة**: خلفية التطبيق سما بتتغيّر مع وقت اليوم في مدينتك، من الفجر للشروق للضهر للمغرب، وبالليل هلال ونجوم وسحب خفيفة. والتابات كلها ثابتة بالبيكسل.
+- **10 ويدجتس للشاشة الرئيسية**: الصلاة الجاية، الخمس صلوات، رحلة الشمس، اليوم، التقويم الهجري، سطر شفاف، ذكر الوقت، السبحة، وِردك، وصلّيت؟.
+- **صامت وقت الصلاة** (اختياري): الموبايل بيبقى صامت أو هزاز لوحده بعد كل أذان، وبيرجع زي ما كان لما الصلاة تخلص.
 - **مواقيت صلاة مظبوطة بالدقيقة**: بتتحسب على الموبايل نفسه من غير نت، ومظبوطة على مواقيت المصلّي (الفجر 20°، العشاء 17.5°). وفيه طرق حساب لكل البلاد وتعديل لكل صلاة لو حبيت.
 - **الأذان في وقته حتى والموبايل في إيدك**: مشغّل أذان خاص بيظهر كإشعار عائم فوق أي حاجة. تدوس عليه يفتح شاشة الأذان، تسحبه يقف. ليه صوت لوحده، وتقدر تخلّيه يشتغل حتى في الصامت وعدم الإزعاج. و10 أصوات أذان منهم أذان الشيخ محمد رفعت.
 - **تذكيرات هادية مش زحمة**: منظّم بيحط حد أقصى للتذكيرات في اليوم، ويسكت في ساعات الهدوء، ويبعد عن وقت الأذان، ومبيفكّركش بأذكار قريتها خلاص. وبيفكّرك بالمناسبات (عرفة، العيد، عاشوراء، الأيام البيض…) وكل واحدة بمصدرها.
@@ -39,6 +42,10 @@
 <td align="center"><img src="docs/phone/notifications.jpg" width="200"><br>جرّب الإشعارات</td>
 </tr>
 </table>
+
+## على الشاشة الرئيسية
+
+<p align="center"><img src="docs/widgets.jpg" width="640" alt="ويدجتس سكينة"></p>
 
 ## وعلى الساعة
 
@@ -79,7 +86,7 @@ adb install Sakina-0.9.2-beta-watch.apk
 
 ## الخصوصية
 
-مفيش إعلانات، ومفيش أدوات تتبّع أو تحليلات. المواقيت بتتحسب على الموبايل، وموقعك مبيخرجش منه. الحاجة الوحيدة اللي بتتبعت برّه هي النسخة الاحتياطية لو أنت اخترت تسجّل بحساب Google، وبتتحفظ في حسابك أنت بس.
+مفيش إعلانات، ومفيش أدوات تتبّع أو تحليلات. المواقيت بتتحسب على الموبايل، وموقعك مبيخرجش منه. الحاجة الوحيدة اللي بتتبعت برّه هي النسخة الاحتياطية لو أنت اخترت تسجّل بحساب Google، وبتتحفظ في حسابك أنت بس. وسكينة بيسأل GitHub عن آخر إصدار مرتين في اليوم بالكتير، من غير ما يبعت أي حاجة عنك، وتقدر تقفل ده من الإعدادات.
 
 ## الحقوق والمصادر
 
@@ -102,10 +109,14 @@ adb install Sakina-0.9.2-beta-watch.apk
 
 ## English
 
-**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 0.9.2 beta**, open for testing and feedback. Google Play is coming soon.
+**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 0.9.3 beta**, open for testing and feedback. Google Play is coming soon.
 
 ### Features
 
+- **One living sky**: the background is a single sky that follows the time of day in your city (fajr glow, sunrise behind the hill, the sun at dhuhr, a red maghrib, a crescent with stars and thin clouds at night), shared by every tab, pixel for pixel.
+- **10 home-screen widgets**: next prayer, the five prayers, the sun's path, Today, Hijri calendar, a transparent line, dhikr of the time, tasbih, wird (opens the exact ayah) and «صلّيت؟».
+- **Quiet during prayer** (optional): the phone goes silent or vibrate after each adhan and comes back as it was when the prayer is over.
+- **Update notice**: Sakina tells you when a new version is out, with what's new.
 - **Prayer times** computed on the device, tuned to match AlMosaly's times for Egypt (Fajr 20°, Isha 17.5°), with methods for every region and offsets for each prayer.
 - **Adhan player**: a native player with a floating heads-up notification (tap to open the adhan screen, swipe to stop), its own volume, an option to play through silent mode and Do Not Disturb, and 10 voices including Sheikh Muhammad Refaat.
 - **Calm reminder planner**: a daily cap, quiet hours, spacing away from the adhan, no reminder for adhkar you've already read, and occasions (Arafah, Eid, Ashura, the white days…) each with its source.
@@ -141,7 +152,7 @@ Screen previews: `flutter test test/screens_test.dart --update-goldens`. Prayer-
 
 ### Privacy
 
-No ads, no analytics, no trackers. Prayer times are computed on the device and your location never leaves it. The only thing sent anywhere is the optional backup, and only if you sign in with Google. It is stored in your own account.
+No ads, no analytics, no trackers. Prayer times are computed on the device and your location never leaves it. The only thing sent anywhere is the optional backup, and only if you sign in with Google. It is stored in your own account. Sakina also asks GitHub for the latest release at most twice a day, sending nothing about you; you can turn this off in settings.
 
 ### Credits and licences
 
