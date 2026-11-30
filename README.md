@@ -80,7 +80,7 @@
 ```bash
 adb pair <IP>:<pairing-port> <code>
 adb connect <IP>:<port>
-adb install Sakina-0.9.3-beta-watch.apk
+adb install Sakina-0.9.2-beta-watch.apk
 ```
 
 <div dir="rtl">
@@ -133,7 +133,7 @@ adb install Sakina-0.9.3-beta-watch.apk
 ### Install
 
 - **Phone**: download `Sakina-…-phone.apk` from [Releases](https://github.com/amirmhmdart/Sakina/releases) and open it. Updates install over the previous version and keep your data.
-- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-0.9.3-beta-watch.apk`.
+- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-0.9.2-beta-watch.apk`.
 
 ### Build
 
