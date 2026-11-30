@@ -80,7 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Ico('cloud', size: 22, color: SK.lilacSoft),
+            Ico('cloud', size: 22, color: SK.lilacSoft),
             const SizedBox(width: 10),
             Expanded(child: Text('احفظ سجلّك على حسابك', style: SK.t(17))),
           ]),
@@ -96,7 +96,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
       child: Column(children: [
         Row(children: [
-          const Ico('cloud', size: 20, color: SK.lilac),
+          Ico('cloud', size: 20, color: SK.lilac),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -202,7 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       : s.name.isEmpty
                       ? ShaderMask(
                           blendMode: BlendMode.srcIn,
-                          shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [SK.pearl, SK.lilac]).createShader(r),
+                          shaderCallback: (r) => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [SK.pearl, SK.lilac]).createShader(r),
                           child: Image.asset('assets/brand/logo.png', width: 74),
                         )
                       : Text(s.name.characters.first, style: SK.t(42, w: FontWeight.w200)),

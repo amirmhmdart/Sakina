@@ -6,7 +6,9 @@ import 'package:flutter_compass/flutter_compass.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/prayer.dart';
+import '../data/settings.dart';
 import '../theme.dart';
+import '../widgets/ico.dart';
 import 'home.dart';
 
 class QiblaTab extends StatefulWidget {
@@ -24,13 +26,24 @@ class _QiblaTabState extends State<QiblaTab> {
   @override
   void initState() {
     super.initState();
+    _declination();
     sub = FlutterCompass.events?.listen((e) {
       if (!mounted || e.heading == null) return;
       setState(() {
-        heading = e.heading;
+        heading = (e.heading! + declination) % 360; // true north, like the qibla bearing
         accuracy = e.accuracy;
       });
     });
+  }
+
+  /// The compass points to magnetic north; the qibla is measured from true north. The gap is a few
+  /// degrees in Egypt and the Gulf, more elsewhere.
+  double declination = 0;
+  Future<void> _declination() async {
+    try {
+      final d = await const MethodChannel('sakina/geo').invokeMethod<double>('declination', {'lat': Settings.I.lat, 'lng': Settings.I.lng});
+      if (d != null && mounted) setState(() => declination = d);
+    } catch (_) {}
   }
 
   @override
@@ -51,10 +64,9 @@ class _QiblaTabState extends State<QiblaTab> {
 
     return TabPage(
       image: 'assets/bg/qibla.jpg',
-      sheetTop: 150,
       nearness: aligned ? 1 : 0.25,
       sheet: Column(children: [
-        Row(children: [Text('القبلة', style: SK.t(26, w: FontWeight.w300)), const Spacer(), Text('${qibla.round()}° · $km كم لمكة', style: SK.t(12, c: SK.text3))]),
+        Row(children: [Ico('kaaba', size: 26, color: SK.candle), const SizedBox(width: 10), Text('القبلة', style: SK.t(26, w: FontWeight.w300)), const Spacer(), Text('${qibla.round()}° · $km كم لمكة', style: SK.t(12, c: SK.text3))]),
         const SizedBox(height: 16),
         AnimatedContainer(
           duration: const Duration(milliseconds: 400),
@@ -66,7 +78,7 @@ class _QiblaTabState extends State<QiblaTab> {
             child: TweenAnimationBuilder<double>(
               tween: Tween(end: -h),
               duration: const Duration(milliseconds: 300),
-              builder: (_, rot, __) => CustomPaint(painter: _Compass(rot, qibla, aligned)),
+              builder: (_, rot, _) => CustomPaint(painter: _Compass(rot, qibla, aligned)),
             ),
           ),
         ),
@@ -74,10 +86,10 @@ class _QiblaTabState extends State<QiblaTab> {
         Text(heading == null ? '—' : '${diff.abs().round()}°', style: SK.t(44, w: FontWeight.w200)),
         const SizedBox(height: 6),
         aligned
-            ? LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Text('إنت في اتجاه القبلة', style: SK.t(14, c: SK.pearl)))
+            ? LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Row(mainAxisSize: MainAxisSize.min, children: [Ico('kaaba', size: 18, color: SK.candle), const SizedBox(width: 8), Text('إنت في اتجاه القبلة', style: SK.t(14, c: SK.pearl))]))
             : Glass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Text(heading == null ? 'البوصلة مش متاحة على الجهاز ده' : (diff > 0 ? 'لِف ناحية اليمين' : 'لِف ناحية الشمال'), style: SK.t(14))),
         const SizedBox(height: 14),
-        if ((accuracy ?? 0) > 30) Text('حرّك الموبايل على شكل 8 عشان البوصلة تتظبط', style: SK.t(12, c: SK.candle)),
+        if (accuracy == null || accuracy! >= 30) Text('لو الاتجاه مش مظبوط: حرّك الموبايل على شكل 8 كذا مرة عشان البوصلة تتظبط', style: SK.t(12, c: SK.candle)),
         Text('ابعد الموبايل عن المغناطيس والمعادن', style: SK.t(12, c: SK.text3)),
       ]),
     );
@@ -112,12 +124,29 @@ class _Compass extends CustomPainter {
     // kaaba marker at the qibla bearing
     final qa = qibla * math.pi / 180;
     final m = Offset((r + 4) * math.sin(qa), -(r + 4) * math.cos(qa));
-    canvas.drawCircle(m, 13, Paint()..color = SK.candle);
+    canvas.drawCircle(m, 15, Paint()..color = SK.candle);
+    // the Kaaba (Sakina's monoline icon, kept upright while the dial turns)
+    canvas.save();
+    canvas.translate(m.dx, m.dy);
+    canvas.rotate(-rotDeg * math.pi / 180);
+    canvas.scale(0.82);
+    canvas.translate(-12, -13);
     final k = Paint()
       ..color = SK.ink
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-    canvas.drawRect(Rect.fromCenter(center: m, width: 10, height: 10), k);
+      ..strokeWidth = 1.7
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(
+      Path()
+        ..moveTo(4, 8)..lineTo(12, 5)..lineTo(20, 8)..lineTo(20, 18)..lineTo(12, 21)..lineTo(4, 18)..close()
+        ..moveTo(4, 8)..lineTo(12, 11)..lineTo(20, 8)
+        ..moveTo(12, 11)..lineTo(12, 21)
+        ..moveTo(4, 11.6)..lineTo(12, 14.6)..lineTo(20, 11.6)
+        ..moveTo(14.6, 20)..lineTo(14.6, 16.3)..lineTo(17, 15.4)..lineTo(17, 19.1),
+      k,
+    );
+    canvas.restore();
     canvas.restore();
     // needle (fixed, phone direction)
     final needle = Path()

@@ -28,7 +28,7 @@ Widget _note({required String ic, required String title, String? body, String? b
           Text('سكينة', style: SK.t(12.5, c: SK.candle)),
           Text('  ·  $when', style: SK.t(12, c: _sub)),
           const Spacer(),
-          if (trailing != null) trailing,
+          ?trailing,
           _chevron(),
         ]),
         const SizedBox(height: 8),

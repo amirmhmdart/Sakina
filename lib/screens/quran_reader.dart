@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection, RenderParagraph;
@@ -8,11 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/mushaf.dart';
 import '../data/quran.dart';
+import '../data/study.dart';
 import '../data/settings.dart';
 import '../services/audio.dart';
 import '../theme.dart';
 import '../widgets/ico.dart';
+import '../widgets/quran_text.dart';
 import '../widgets/living_bg.dart';
 import 'features.dart';
 
@@ -50,7 +54,7 @@ void _show(BuildContext context, String title, Future<String> body, {bool latin 
                         textDirection: latin ? TextDirection.ltr : TextDirection.rtl,
                         style: TextStyle(fontFamily: latin ? SK.ui : SK.dhikr, fontSize: 17, height: 1.9, color: SK.pearl),
                       )
-                    : const Padding(
+                    : Padding(
                         padding: EdgeInsets.all(20),
                         child: Center(child: CircularProgressIndicator(color: SK.lilac)),
                       ),
@@ -62,6 +66,50 @@ void _show(BuildContext context, String title, Future<String> body, {bool latin 
     ),
   ),
 );
+
+/// «فهم الآية»: the Muyassar tafsir, the hard words explained, and the cause of revelation when one is
+/// reported, all offline. Each part carries its source.
+Future<void> showAyahStudy(BuildContext context, Surah surah, int a) async {
+  await Study.load();
+  if (!context.mounted) return;
+  final parts = <(String, String, String?)>[
+    ('التفسير الميسّر', 'مجمع الملك فهد', Study.tafsir(surah.n, a)),
+    ('معاني الكلمات', 'السراج في بيان غريب القرآن', Study.meanings(surah.n, a)),
+    ('سبب النزول', 'أسباب النزول للواحدي', Study.asbab(surah.n, a)),
+  ].where((p) => p.$3 != null && p.$3!.trim().isNotEmpty).toList();
+  await showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (_) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.78),
+      child: Sheet(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
+        child: Flexible(
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${surah.name} · الآية ${arabicDigits(a)}', style: SK.t(13, c: SK.candle)),
+              const SizedBox(height: 6),
+              QuranAyah(surah.n, a, fallback: surah.ayat[a - 1], size: 22, accent: mushafAccent()),
+              for (final (title, source, body) in parts) ...[
+                const SizedBox(height: 16),
+                Row(children: [
+                  Text(title, style: SK.t(15, w: FontWeight.w500, c: SK.lilacSoft)),
+                  const Spacer(),
+                  Text(source, style: SK.t(10.5, c: SK.text3)),
+                ]),
+                const SizedBox(height: 6),
+                Text(body!, style: TextStyle(fontFamily: SK.dhikr, fontFamilyFallback: const [SK.naskh], fontSize: 16.5, height: 1.9, color: SK.pearl)),
+              ],
+              const SizedBox(height: 14),
+              Text('المصادر من الموسوعة القرآنية (quranpedia.net)', style: SK.t(10.5, c: SK.text3)),
+            ]),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 /// Long-press menu on an ayah: tafsir, translation, listen (from here), bookmark, share.
 Future<void> showAyahMenu(BuildContext context, Surah surah, int a, {required VoidCallback onChanged, required void Function() playFromHere}) {
@@ -90,7 +138,7 @@ Future<void> showAyahMenu(BuildContext context, Surah surah, int a, {required Vo
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text('سورة ${surah.name} · الآية ${arabicDigits(a)} · صفحة ${arabicDigits(QuranMeta.pageOf(surah.n, a))}', style: SK.t(13, c: SK.text3)),
             ),
-            item('book', 'التفسير الميسّر', () => _show(context, 'التفسير الميسّر · ${surah.name} ${arabicDigits(a)}', _fetch(surah.n, a, 'ar.muyassar'))),
+            item('book', 'التفسير ومعاني الكلمات', () => showAyahStudy(context, surah, a)),
             item('translate', 'الترجمة', () => _show(context, 'Translation · Sahih International', _fetch(surah.n, a, 'en.sahih'), latin: true)),
             item('play', 'الاستماع من هنا · ${reciterById(st.reciter).name}', playFromHere),
             item('bookmark', st.ayahBookmarks.contains(key) ? 'شيل من المفضلة' : 'أضف للمفضلة', () {
@@ -109,19 +157,46 @@ Future<void> showAyahMenu(BuildContext context, Surah surah, int a, {required Vo
 /// Bismillah in the mushaf hand (KFGQPC Hafs text of 1:1).
 const bismillah = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';
 
-/// Ornamented surah cartouche, as in the printed Madinah mushaf, drawn in Sakina's candle gold.
+/// The mushaf's ornaments (surah frames, ayah markers, page number): with the sky by default,
+/// or the owner's pick in «تخصيص». [light] darkens it for the paper page.
+Color mushafAccent({bool light = false}) {
+  final c = switch (Settings.I.mushafTint) {
+    1 => SK.candle,
+    2 => const Color(0xFF6FBF8E),
+    3 => const Color(0xFFCFD4DC),
+    _ => skyAccent(),
+  };
+  if (!light) return c;
+  final h = HSLColor.fromColor(c);
+  return h.withLightness((h.lightness * 0.55).clamp(0.22, 0.42)).withSaturation((h.saturation * 1.1).clamp(0, 1)).toColor();
+}
+
+/// Ornamented surah cartouche, as in the printed Madinah mushaf, drawn in the mushaf's accent.
 class SurahFrame extends StatelessWidget {
-  const SurahFrame(this.name, {super.key});
+  const SurahFrame(this.name, {super.key, this.ink = SK.pearl, this.accent, this.height = 62, this.gap = 8});
   final String name;
+  final Color ink;
+  final Color? accent;
+  final double height, gap;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
+    padding: EdgeInsets.symmetric(vertical: gap),
     child: CustomPaint(
-      painter: _CartouchePainter(),
+      painter: _CartouchePainter(accent ?? mushafAccent()),
       child: SizedBox(
-        height: 62,
+        height: height,
         child: Center(
-          child: Text('سُورَةُ $name', textAlign: TextAlign.center, style: SK.q(23, h: 1.4)),
+          child: FractionallySizedBox(
+            widthFactor: 0.42,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'سُورَةُ $name',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontFamily: SK.dhikr, fontWeight: FontWeight.w700, fontSize: height * 0.46, height: 1.2, color: ink),
+              ),
+            ),
+          ),
         ),
       ),
     ),
@@ -129,68 +204,101 @@ class SurahFrame extends StatelessWidget {
 }
 
 class _CartouchePainter extends CustomPainter {
+  _CartouchePainter(this.a);
+  final Color a;
+
+  /// The surah band of the printed mushaf: a full-width frame with a rosette panel at each end, a
+  /// running line of small lozenges, and the name in a lobed cartouche at the centre. All in [a].
   @override
   void paint(Canvas canvas, Size s) {
-    final gold = Paint()
-      ..color = SK.candle.withValues(alpha: 0.75)
+    final w = s.width, h = s.height;
+    final line = Paint()
+      ..color = a.withValues(alpha: 0.85)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
-    final faint = Paint()
-      ..color = SK.candle.withValues(alpha: 0.3)
+    final thin = Paint()
+      ..color = a.withValues(alpha: 0.38)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final fill = Paint()..shader = LinearGradient(colors: [SK.candle.withValues(alpha: 0.04), SK.lilac.withValues(alpha: 0.14), SK.candle.withValues(alpha: 0.04)]).createShader(Offset.zero & s);
+      ..strokeWidth = 0.8;
+    final band = Rect.fromLTWH(0.6, 0.6, w - 1.2, h - 1.2);
+    canvas.drawRect(band, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [a.withValues(alpha: 0.16), a.withValues(alpha: 0.07)]).createShader(band));
+    canvas.drawRect(band, line);
+    canvas.drawRect(band.deflate(3.2), thin);
 
-    // Outer frame with pointed (mihrab-like) ends.
-    Path frame(double inset) {
-      final h = s.height, w = s.width, tip = 22.0 - inset * 0.4;
-      return Path()
-        ..moveTo(inset + tip, inset)
-        ..lineTo(w - inset - tip, inset)
-        ..lineTo(w - inset, h / 2)
-        ..lineTo(w - inset - tip, h - inset)
-        ..lineTo(inset + tip, h - inset)
-        ..lineTo(inset, h / 2)
-        ..close();
-    }
-
-    canvas.drawPath(frame(0), fill);
-    canvas.drawPath(frame(0), gold);
-    canvas.drawPath(frame(5), faint);
-
-    // Eight-point stars at both ends and small diamonds on the long edges.
-    void star(Offset c, double r) {
-      final p = Paint()..color = SK.candle.withValues(alpha: 0.85);
-      for (final rot in [0.0, 0.785398]) {
+    // the two end panels, each with an eight-petal rosette inside an eight-point star
+    final pw = h * 1.05;
+    for (final left in [true, false]) {
+      final r = left ? Rect.fromLTWH(3.2, 3.2, pw, h - 6.4) : Rect.fromLTWH(w - 3.2 - pw, 3.2, pw, h - 6.4);
+      canvas.drawLine(Offset(left ? r.right : r.left, r.top), Offset(left ? r.right : r.left, r.bottom), thin);
+      final c = r.center;
+      final rr = math.min(r.width, r.height) * 0.36;
+      final petal = Paint()..color = a.withValues(alpha: 0.5);
+      for (var k = 0; k < 8; k++) {
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(k * math.pi / 4);
+        canvas.drawOval(Rect.fromCenter(center: Offset(0, -rr * 0.52), width: rr * 0.42, height: rr * 0.9), petal);
+        canvas.restore();
+      }
+      for (final rot in [0.0, math.pi / 4]) {
         canvas.save();
         canvas.translate(c.dx, c.dy);
         canvas.rotate(rot);
-        canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: r * 1.4, height: r * 1.4), p);
+        canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: rr * 1.75, height: rr * 1.75), thin);
         canvas.restore();
       }
-      canvas.drawCircle(c, r * 0.35, Paint()..color = SK.ink);
+      canvas.drawCircle(c, rr * 0.22, Paint()..color = a.withValues(alpha: 0.9));
     }
 
-    void diamond(Offset c, double r) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(c.dx, c.dy - r)
-          ..lineTo(c.dx + r * 1.6, c.dy)
-          ..lineTo(c.dx, c.dy + r)
-          ..lineTo(c.dx - r * 1.6, c.dy)
-          ..close(),
-        Paint()..color = SK.candle.withValues(alpha: 0.7),
-      );
+    // the cartouche: a long shield with pointed ends (the mushaf's name plate), drawn twice — a firm
+    // outline and a hairline inside — and darker within so the name reads
+    final cw = math.min(w * 0.5, w - 2 * pw - 40), ch = h * 0.72;
+    final cr = Rect.fromCenter(center: Offset(w / 2, h / 2), width: cw, height: ch);
+    Path plate(Rect r) {
+      final tip = r.height * 0.62;
+      return Path()
+        ..moveTo(r.left, r.center.dy)
+        ..cubicTo(r.left + tip * 0.35, r.top + r.height * 0.05, r.left + tip * 0.7, r.top, r.left + tip, r.top)
+        ..lineTo(r.right - tip, r.top)
+        ..cubicTo(r.right - tip * 0.7, r.top, r.right - tip * 0.35, r.top + r.height * 0.05, r.right, r.center.dy)
+        ..cubicTo(r.right - tip * 0.35, r.bottom - r.height * 0.05, r.right - tip * 0.7, r.bottom, r.right - tip, r.bottom)
+        ..lineTo(r.left + tip, r.bottom)
+        ..cubicTo(r.left + tip * 0.7, r.bottom, r.left + tip * 0.35, r.bottom - r.height * 0.05, r.left, r.center.dy)
+        ..close();
     }
 
-    star(Offset(30, s.height / 2), 6);
-    star(Offset(s.width - 30, s.height / 2), 6);
-    diamond(Offset(s.width / 2, 0), 3);
-    diamond(Offset(s.width / 2, s.height), 3);
+    canvas.drawPath(plate(cr), Paint()..color = const Color(0xFF120A1C).withValues(alpha: 0.22));
+    canvas.drawPath(plate(cr), line);
+    canvas.drawPath(plate(cr.deflate(3.4)), thin);
+    // small finials at the plate's points
+    for (final x in [cr.left - 5, cr.right + 5]) {
+      canvas.drawCircle(Offset(x, h / 2), 1.8, Paint()..color = a.withValues(alpha: 0.8));
+    }
+
+    // a quiet run of lozenges between the panels and the cartouche
+    final dot = Paint()..color = a.withValues(alpha: 0.4);
+    void run(double from, double to) {
+      final n = ((to - from) / 9).floor();
+      for (var i = 0; i < n; i++) {
+        final x = from + (to - from) * (i + 0.5) / n;
+        canvas.drawPath(
+          Path()
+            ..moveTo(x, h / 2 - 2.2)
+            ..lineTo(x + 3.2, h / 2)
+            ..lineTo(x, h / 2 + 2.2)
+            ..lineTo(x - 3.2, h / 2)
+            ..close(),
+          dot,
+        );
+      }
+    }
+
+    run(3.2 + pw + 8, cr.left - 12);
+    run(cr.right + 12, w - 3.2 - pw - 8);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
+  bool shouldRepaint(covariant _CartouchePainter old) => old.a != a;
 }
 
 /// The gold ribbon that marks where you stopped reading.
@@ -248,8 +356,15 @@ class StopHint extends StatelessWidget {
 }
 
 /// The ayah-end ornament: KFGQPC Hafs draws Arabic-Indic digits inside the mushaf's round marker.
+/// «وضع الحفظ»: each word becomes its first letter (with its harakat) and a stretch, so you can
+/// test yourself and tap to check.
+String hifzHint(String ayah) => ayah.split(' ').map((w) {
+      final m = RegExp(r'^[^\u064B-\u065F\u0670\u06D6-\u06ED][\u064B-\u065F\u0670\u06D6-\u06ED]*').firstMatch(w);
+      return m == null ? w : '${m.group(0)}ـــ';
+    }).join(' ');
+
 TextSpan ayahEnd(int n, {Color c = SK.candle}) => TextSpan(
-  text: ' ${arabicDigits(n)} ',
+  text: ' ${mushafDigits(n)} ',
   style: TextStyle(color: c),
 );
 
@@ -317,49 +432,6 @@ class BarIcon extends StatelessWidget {
   );
 }
 
-/// Text size sheet: a slider with a live preview in the mushaf hand.
-Future<void> showSizeSheet(BuildContext context, double value, double min, double max, ValueChanged<double> onChanged) => showModalBottomSheet(
-  context: context,
-  backgroundColor: Colors.transparent,
-  builder: (_) {
-    var v = value;
-    return StatefulBuilder(
-      builder: (ctx, set) => Sheet(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('حجم الخط', style: SK.t(14, c: SK.lilac)),
-            const SizedBox(height: 8),
-            Text('ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِينَ', textAlign: TextAlign.center, style: SK.q(v)),
-            Row(
-              children: [
-                Text('أ', style: SK.t(14, c: SK.text3)),
-                Expanded(
-                  child: Slider(
-                    value: v,
-                    min: min,
-                    max: max,
-                    divisions: ((max - min) / 2).round(),
-                    activeColor: SK.candle,
-                    inactiveColor: Colors.white.withValues(alpha: 0.12),
-                    onChanged: (x) {
-                      set(() => v = x);
-                      onChanged(x);
-                    },
-                  ),
-                ),
-                Text('أ', style: SK.t(22, c: SK.text3)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  },
-);
-
 /// The player dock: a floating plum capsule with the reciter, a hairline progress through the queue,
 /// and calm controls around one glowing lilac orb. A fade under it keeps the text from running behind.
 class ReaderPlayerBar extends StatelessWidget {
@@ -372,7 +444,7 @@ class ReaderPlayerBar extends StatelessWidget {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return ListenableBuilder(
       listenable: Listenable.merge([Recitation.I, Settings.I]),
-      builder: (_, __) {
+      builder: (_, _) {
         final r = Recitation.I;
         final c = r.current;
         final rec = reciterById(r.playing ? r.reciterId : Settings.I.reciter);
@@ -437,10 +509,12 @@ class ReaderPlayerBar extends StatelessWidget {
                                 style: SK.t(14, w: FontWeight.w500),
                               ),
                               Text(
-                                c == null ? '$label${style == null ? '' : ' · $style'}' : 'الآية ${arabicDigits(c.$2)} · ${arabicDigits(r.index + 1)} من ${arabicDigits(r.queue.length)}',
+                                r.whole != null
+                                    ? 'السورة كاملة · متصلة'
+                                    : (c == null ? '$label${style == null ? '' : ' · $style'}' : 'الآية ${arabicDigits(c.$2)} · ${arabicDigits(r.index + 1)} من ${arabicDigits(r.queue.length)}'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: SK.t(11.5, c: c == null ? SK.text3 : SK.candle),
+                                style: SK.t(11.5, c: c == null && r.whole == null ? SK.text3 : SK.candle),
                               ),
                             ],
                           ),
@@ -460,10 +534,7 @@ class ReaderPlayerBar extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Ico('moon', size: 14, color: r.sleepOn ? SK.candle : SK.text2),
-                                if (r.sleepOn) ...[
-                                  const SizedBox(width: 4),
-                                  Text(r.sleepMinutes != null ? '${arabicDigits(r.sleepMinutes!)}د' : 'آخر السورة', style: SK.t(11.5, c: SK.candle)),
-                                ],
+                                if (r.sleepOn) ...[const SizedBox(width: 4), Text(r.sleepMinutes != null ? '${arabicDigits(r.sleepMinutes!)}د' : 'آخر السورة', style: SK.t(11.5, c: SK.candle))],
                               ],
                             ),
                           ),
@@ -479,7 +550,7 @@ class ReaderPlayerBar extends StatelessWidget {
                             children: [
                               Text('القارئ', style: SK.t(11.5, c: SK.text2)),
                               const SizedBox(width: 4),
-                              const Ico('headphones', size: 14, color: SK.lilac),
+                              Ico('headphones', size: 14, color: SK.lilac),
                             ],
                           ),
                         ),
@@ -518,7 +589,9 @@ class ReaderPlayerBar extends StatelessWidget {
                           height: 60,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            gradient: const RadialGradient(center: Alignment(-0.3, -0.4), colors: [Color(0xFFE6DBFF), SK.lilac, SK.lilacDeep], stops: [0, 0.55, 1]),
+                            // a glass orb in lilac (no solid buttons): clear body, lit rim
+                            gradient: RadialGradient(center: const Alignment(-0.3, -0.4), colors: [Colors.white.withValues(alpha: 0.38), SK.lilac.withValues(alpha: 0.30), SK.lilacDeep.withValues(alpha: 0.30)], stops: const [0, 0.55, 1]),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.2),
                             boxShadow: [
                               BoxShadow(
                                 color: SK.lilac.withValues(alpha: r.playing ? 0.55 : 0.3),
@@ -527,7 +600,7 @@ class ReaderPlayerBar extends StatelessWidget {
                               ),
                             ],
                           ),
-                          child: Center(child: Ico(r.playing ? 'pause' : 'play', size: 24, color: SK.ink)),
+                          child: Center(child: Ico(r.playing ? 'pause' : 'play', size: 24, color: SK.pearl)),
                         ),
                       ),
                       ctl('fwd', 'الآية اللي بعدها', r.playing ? () => r.skip(1) : null),
@@ -651,10 +724,10 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(999),
-                                color: f == i ? SK.pearl : Colors.white.withValues(alpha: 0.05),
-                                border: Border.all(color: Colors.white.withValues(alpha: f == i ? 0 : 0.12)),
+                                color: f == i ? kGlassOn : Colors.white.withValues(alpha: 0.05),
+                                border: Border.all(color: f == i ? kGlassOnEdge : Colors.white.withValues(alpha: 0.12)),
                               ),
-                              child: Text(filters[i], style: SK.t(13, c: f == i ? SK.ink : SK.text2)),
+                              child: Text(filters[i], style: SK.t(13, w: f == i ? FontWeight.w600 : FontWeight.w400, c: f == i ? SK.pearl : SK.text2)),
                             ),
                           ),
                         ),
@@ -672,7 +745,7 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
                             Settings.I.reciter = r.id;
                             Settings.I.save();
                             final rc = Recitation.I;
-                            if (rc.playing && rc.reciterId != r.id) rc.start(rc.queue, r.id, from: rc.index);
+                            if (rc.playing && rc.reciterId != r.id) rc.start(rc.whole != null ? [(rc.whole!, 1)] : rc.queue, r.id, from: rc.whole != null ? 0 : rc.index);
                             Navigator.pop(ctx);
                           },
                           child: Container(
@@ -780,7 +853,7 @@ class AyahActionBar extends StatelessWidget {
           ),
           Row(
             children: [
-              act('book', 'التفسير', () => _show(context, 'التفسير الميسّر · ${surah.name} ${arabicDigits(a)}', _fetch(surah.n, a, 'ar.muyassar'))),
+              act('book', 'افهمها', () => showAyahStudy(context, surah, a)),
               act('play', 'استمع', onPlay),
               act('bookmark', saved ? 'محفوظة' : 'احفظ', () {
                 saved ? st.ayahBookmarks.remove(key) : st.ayahBookmarks.add(key);
@@ -810,6 +883,85 @@ mixin _ChromeToggle<T extends StatefulWidget> on State<T> {
 
   Widget slide({required bool top, required Widget child, bool keep = false}) =>
       AnimatedSlide(offset: chrome || keep ? Offset.zero : Offset(0, top ? -1.2 : 1.2), duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic, child: child);
+
+  /// The player stays out of the way: it shows only while a recitation is playing or when asked for
+  /// (the small «المشغّل» handle at the bottom); otherwise the page is all Qur'an.
+  bool playerOpen = false, playerAway = false;
+
+  bool get playerShown => chrome && !playerAway && (playerOpen || Recitation.I.playing);
+
+  Widget dock(Widget player) => ListenableBuilder(
+    listenable: Recitation.I,
+    builder: (context, _) {
+      final show = playerShown;
+      return Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          IgnorePointer(
+            ignoring: show,
+            child: AnimatedOpacity(
+              opacity: show ? 0 : 1,
+              duration: const Duration(milliseconds: 220),
+              child: GestureDetector(
+                onTap: () => setState(() {
+                  chrome = true;
+                  playerOpen = true;
+                  playerAway = false;
+                }),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(40, 14, 40, 10 + MediaQuery.paddingOf(context).bottom),
+                  child: Glass(
+                    radius: 999,
+                    tint: const Color(0xCC1A0F2A),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Ico('headphones', size: 13, color: SK.lilacSoft),
+                        const SizedBox(width: 6),
+                        Text('المشغّل', style: SK.t(11.5, c: SK.lilacSoft)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          AnimatedSlide(
+            offset: show ? Offset.zero : const Offset(0, 1.2),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            child: IgnorePointer(
+              ignoring: !show,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      playerOpen = false;
+                      playerAway = true;
+                    }),
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(40, 6, 40, 6),
+                      child: Glass(
+                        radius: 999,
+                        tint: const Color(0xCC1A0F2A),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+                        child: RotatedBox(quarterTurns: 3, child: Ico('fwd', size: 13, color: SK.lilacSoft)),
+                      ),
+                    ),
+                  ),
+                  player,
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 // ---------- surah reader (continuous) ----------
@@ -847,6 +999,16 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
     super.initState();
     QuranMeta.load().then((_) => mounted ? setState(() {}) : null);
     Recitation.I.addListener(_onRecite);
+    // the same printed hand as the mushaf, once this surah's page fonts are on the phone
+    Mushaf.changed.addListener(_fontsCame);
+    Mushaf.index().then((_) async {
+      await Quran.load();
+      _pages = {for (final x in [widget.n, for (final f in _following) f.n]) ...Mushaf.pagesOf(x)}.toList();
+      for (final p in _pages) {
+        Mushaf.ensure(p);
+      }
+      _fontsCame();
+    });
     ReadMark.load().then((m) {
       if (!mounted) return;
       final target = widget.ayah ?? (m != null && m.s == widget.n ? m.a : null);
@@ -860,7 +1022,10 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
       }
     });
     Quran.load().then((v) {
-      setState(() => s = v[widget.n - 1]);
+      setState(() {
+        s = v[widget.n - 1];
+        _all = v;
+      });
       Recitation.isDownloaded(Settings.I.reciter, widget.n, v[widget.n - 1].ayat.length).then((d) => mounted ? setState(() => downloaded = d) : null);
     });
     SharedPreferences.getInstance().then((sp) {
@@ -869,8 +1034,52 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
     });
   }
 
+  List<int> _pages = [];
+  List<Surah> _all = [];
+
+  /// Short surahs read on, one under another in the mushaf's order (as in Juz' Amma): the ones after
+  /// this surah while they're short. A tap on their ayat opens that surah.
+  List<Surah> get _following {
+    final cur = s;
+    if (cur == null || _all.isEmpty || cur.ayat.length > 40) return const [];
+    final out = <Surah>[];
+    var total = cur.ayat.length;
+    for (var n = cur.n + 1; n <= 114; n++) {
+      final x = _all[n - 1];
+      if (x.ayat.length > 40 || total + x.ayat.length > 120) break;
+      out.add(x);
+      total += x.ayat.length;
+    }
+    return out;
+  }
+
+  bool get _qcf => _pages.isNotEmpty && _pages.every(Mushaf.ready.contains);
+
+  final _open = <String, TapGestureRecognizer>{};
+  TapGestureRecognizer _openFor(int n, int a) => _open.putIfAbsent(
+        '$n:$a',
+        () => TapGestureRecognizer()..onTap = () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => SurahReader(n: n, ayah: a))),
+      );
+
+  /// An ayah's words (with the space after); in memorisation mode, until tapped, only its first
+  /// word reads and the rest is faint.
+  List<InlineSpan> _ayahWords(String words, String family, int a, {required bool first, TextStyle? style}) {
+    final st = (style ?? const TextStyle()).copyWith(fontFamily: family);
+    final r = _tapFor(a);
+    if (!Settings.I.hifz || revealed.contains(a)) return [TextSpan(text: '$words ', recognizer: r, style: st)];
+    final faint = st.copyWith(color: SK.pearl.withValues(alpha: 0.12));
+    final i = words.indexOf(' ');
+    if (!first) return [TextSpan(text: '$words ', recognizer: r, style: faint)];
+    if (i < 0) return [TextSpan(text: '$words ', recognizer: r, style: st)];
+    return [TextSpan(text: words.substring(0, i), recognizer: r, style: st), TextSpan(text: '${words.substring(i)} ', recognizer: r, style: faint)];
+  }
+  void _fontsCame() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    Mushaf.changed.removeListener(_fontsCame);
     Recitation.I.removeListener(_onRecite);
     Recitation.I.stop(); // no player is left running with no way to stop it
     for (final r in _tap.values) {
@@ -880,7 +1089,21 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
     super.dispose();
   }
 
-  TapGestureRecognizer _tapFor(int a) => _tap.putIfAbsent(a, () => TapGestureRecognizer()..onTap = () => setState(() => selected = selected == a ? null : a));
+  TapGestureRecognizer _tapFor(int a) => _tap.putIfAbsent(
+    a,
+    () => TapGestureRecognizer()
+      ..onTap = () => setState(() {
+        // «وضع الحفظ»: the first tap shows the hidden ayah, the next ones work as usual
+        if (Settings.I.hifz && !revealed.contains(a)) {
+          revealed.add(a);
+          return;
+        }
+        selected = selected == a ? null : a;
+      }),
+  );
+
+  /// «وضع الحفظ»: ayat shown so far (the rest show only the first letter of each word).
+  final revealed = <int>{};
 
   /// Listening counts as reading: the ayah being recited becomes the stop.
   void _onRecite() {
@@ -942,10 +1165,6 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
     Recitation.I.start([for (var a = 1; a <= surah.ayat.length; a++) (surah.n, a)], Settings.I.reciter, from: from);
   }
 
-  Future<void> _setSize(double v) async {
-    setState(() => size = v);
-    (await SharedPreferences.getInstance()).setDouble('quran.size2', v);
-  }
 
   Future<void> _download() async {
     final surah = s!;
@@ -995,51 +1214,78 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
                             ? const SizedBox(height: 200)
                             : ListenableBuilder(
                                 listenable: Recitation.I,
-                                builder: (_, __) {
+                                builder: (_, _) {
                                   final cur = Recitation.I.current;
                                   // Character offset where each ayah starts (a WidgetSpan counts as one).
                                   final starts = <int>[];
                                   var off = 0;
+                                  final qcf = _qcf;
+                                  final glyphs = qcf ? [for (var i = 0; i < surah.ayat.length; i++) Mushaf.ayah(surah.n, i + 1)] : const <List<(int, String, String)>>[];
                                   for (var i = 0; i < surah.ayat.length; i++) {
                                     if (mark == i + 1) off += 1;
                                     starts.add(off);
-                                    off += surah.ayat[i].length + ' ${arabicDigits(i + 1)} '.length;
+                                    off += qcf
+                                        ? glyphs[i].fold<int>(0, (n, g) => n + (g.$2.isEmpty ? 0 : g.$2.length + 1) + (g.$3.isEmpty ? 0 : g.$3.length + 1))
+                                        : surah.ayat[i].length + ' ${mushafDigits(i + 1)} '.length;
                                   }
                                   _starts = starts;
+                                  // the same size and spacing as the printed page on this screen
+                                  final (pfs, prow) = Mushaf.fit(Mushaf.pageArea(context));
+                                  final k = Settings.I.quranScale;
+                                  final qfs = pfs * k, qrow = prow * k;
                                   return Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      SurahFrame(surah.name),
+                                      SurahFrame(surah.name, height: qrow * 0.86, gap: qrow * 0.07),
                                       Text(
                                         '${surah.meccan ? 'مكية' : 'مدنية'} · ${arabicDigits(surah.ayat.length)} آية · اضغط على أي آية',
                                         textAlign: TextAlign.center,
                                         style: SK.t(11.5, c: SK.text3),
                                       ),
                                       const SizedBox(height: 12),
-                                      if (surah.n != 1 && surah.n != 9) Text(bismillah, textAlign: TextAlign.center, style: SK.q(size * 0.92)),
-                                      Text.rich(
-                                        key: _para,
-                                        TextSpan(
-                                          children: [
-                                            for (var i = 0; i < surah.ayat.length; i++) ...[
-                                              if (mark == i + 1) const WidgetSpan(alignment: PlaceholderAlignment.middle, child: StopRibbon()),
-                                              TextSpan(
-                                                text: surah.ayat[i],
-                                                recognizer: _tapFor(i + 1),
-                                                style: (selected == i + 1 || (cur != null && cur.$1 == surah.n && cur.$2 == i + 1))
-                                                    ? TextStyle(backgroundColor: SK.lilac.withValues(alpha: 0.22), color: Colors.white)
-                                                    : mark == i + 1
-                                                    ? TextStyle(backgroundColor: SK.candle.withValues(alpha: 0.12))
-                                                    : (Settings.I.ayahBookmarks.contains('${surah.n}:${i + 1}') ? const TextStyle(color: SK.lilacSoft) : null),
-                                              ),
-                                              ayahEnd(i + 1),
+                                      if (surah.n != 1 && surah.n != 9) SizedBox(height: qrow, child: Center(child: Basmala(size: qfs * 0.95))),
+                                      if (!qcf)
+                                        QuranSkeleton(lines: math.min(surah.ayat.length * 2, 14), row: qrow)
+                                      else
+                                        Text.rich(
+                                          key: _para,
+                                          TextSpan(
+                                            children: [
+                                              for (var i = 0; i < surah.ayat.length; i++) ...[
+                                                if (mark == i + 1) const WidgetSpan(alignment: PlaceholderAlignment.middle, child: StopRibbon()),
+                                                for (final (k, g) in glyphs[i].indexed) ...[
+                                                  if (g.$2.isNotEmpty) ..._ayahWords(g.$2, Mushaf.family(g.$1), i + 1, first: k == 0, style: (selected == i + 1 || (cur != null && cur.$1 == surah.n && cur.$2 == i + 1))
+                                                      ? TextStyle(backgroundColor: SK.lilac.withValues(alpha: 0.22), color: Colors.white)
+                                                      : mark == i + 1
+                                                      ? TextStyle(backgroundColor: SK.candle.withValues(alpha: 0.12))
+                                                      : (Settings.I.ayahBookmarks.contains('${surah.n}:${i + 1}') ? TextStyle(color: SK.lilacSoft) : null)),
+                                                  if (g.$3.isNotEmpty) TextSpan(text: '${g.$3} ', recognizer: _tapFor(i + 1), style: TextStyle(fontFamily: Mushaf.family(g.$1), color: mushafAccent())),
+                                                ],
+                                              ],
                                             ],
-                                          ],
+                                          ),
+                                          textAlign: TextAlign.justify,
+                                          textDirection: TextDirection.rtl,
+                                          style: TextStyle(fontSize: qfs, height: qrow / qfs, color: SK.pearl),
                                         ),
-                                        textAlign: TextAlign.start,
-                                        textDirection: TextDirection.rtl,
-                                        style: SK.q(size),
-                                      ),
+                                      if (qcf)
+                                        for (final x in _following) ...[
+                                          SizedBox(height: qrow * 0.4),
+                                          SurahFrame(x.name, height: qrow * 0.86, gap: qrow * 0.07),
+                                          if (x.n != 9) SizedBox(height: qrow, child: Center(child: Basmala(size: qfs * 0.95))),
+                                          Text.rich(
+                                            TextSpan(children: [
+                                              for (var a = 1; a <= x.ayat.length; a++)
+                                                for (final g in Mushaf.ayah(x.n, a)) ...[
+                                                  if (g.$2.isNotEmpty) TextSpan(text: '${g.$2} ', style: TextStyle(fontFamily: Mushaf.family(g.$1)), recognizer: _openFor(x.n, a)),
+                                                  if (g.$3.isNotEmpty) TextSpan(text: '${g.$3} ', style: TextStyle(fontFamily: Mushaf.family(g.$1), color: mushafAccent()), recognizer: _openFor(x.n, a)),
+                                                ],
+                                            ]),
+                                            textAlign: TextAlign.justify,
+                                            textDirection: TextDirection.rtl,
+                                            style: TextStyle(fontSize: qfs, height: qrow / qfs, color: SK.pearl),
+                                          ),
+                                        ],
                                     ],
                                   );
                                 },
@@ -1080,7 +1326,7 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
                             )
                           : Ico(downloaded ? 'check' : 'download', size: 20, color: downloaded ? SK.lilac : SK.pearl),
                     ),
-                  BarIcon('type', tip: 'حجم الخط', onTap: () => showSizeSheet(context, size, 22, 44, _setSize)),
+                  BarIcon('type', tip: 'حجم الخط', onTap: () => showQuranSize(context, () => setState(() {}))),
                 ],
               ),
             ),
@@ -1112,13 +1358,18 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
                   if (selected != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                      child: AyahActionBar(surah: surah, a: selected!, onPlay: () => _play(selected! - 1), onChanged: () => setState(() {}), onClose: () => setState(() => selected = null)),
+                      child: AyahActionBar(
+                        surah: surah,
+                        a: selected!,
+                        onPlay: () {
+                          playerAway = false;
+                          _play(selected! - 1);
+                        },
+                        onChanged: () => setState(() {}),
+                        onClose: () => setState(() => selected = null),
+                      ),
                     ),
-                  slide(
-                    top: false,
-                    keep: true,
-                    child: ReaderPlayerBar(label: 'استمع للسورة', onPlay: () => _play(0)),
-                  ),
+                  dock(ReaderPlayerBar(label: 'استمع للسورة', onPlay: () => _play(0))),
                 ],
               ),
             ),
@@ -1131,8 +1382,10 @@ class _SurahReaderState extends State<SurahReader> with _ChromeToggle {
 // ---------- mushaf (604 pages, swipe like the printed mushaf) ----------
 
 class MushafReader extends StatefulWidget {
-  const MushafReader({super.key, this.page = 1});
+  const MushafReader({super.key, this.page = 1, this.focus});
   final int page;
+  /// The ayah to show selected when it opens (from a search hit, a bookmark, «كمّل»).
+  final (int, int)? focus;
   @override
   State<MushafReader> createState() => _MushafReaderState();
 }
@@ -1141,7 +1394,6 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
   List<Surah> all = [];
   late final PageController pc = PageController(initialPage: widget.page - 1);
   int page = 1;
-  double size = 26;
   (int, int)? selected;
   (int, int)? mark; // where you stopped, marked with the ribbon
   final _tap = <String, TapGestureRecognizer>{};
@@ -1150,10 +1402,31 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
   void initState() {
     super.initState();
     page = widget.page;
+    selected = widget.focus;
+    Mushaf.load().then((_) => mounted ? setState(() {}) : null);
+    for (final q in [page, page + 1, page - 1]) {
+      if (q >= 1 && q <= 604) Mushaf.ensure(q);
+    }
+    Mushaf.changed.addListener(_fontsCame);
+    _zoom.addListener(() {
+      final z = _zoom.value.getMaxScaleOnAxis() > 1.01;
+      if (z != zoomed) setState(() => zoomed = z);
+    });
     Future.wait([Quran.load(), QuranMeta.load()]).then((v) => setState(() => all = v[0] as List<Surah>));
     ReadMark.load().then((m) => m != null && mounted ? setState(() => mark = (m.s, m.a)) : null);
     Recitation.I.addListener(_follow);
-    SharedPreferences.getInstance().then((sp) => setState(() => size = sp.getDouble('mushaf.size2') ?? 26));
+    SharedPreferences.getInstance().then(
+      (sp) => setState(() {
+        light = Settings.I.mushafLight;
+        scale = Settings.I.quranScale;
+      }),
+    );
+  }
+
+  void _sizeSheet() => showQuranSize(context, () => setState(() => scale = Settings.I.quranScale));
+
+  void _fontsCame() {
+    if (mounted) setState(() {});
   }
 
   /// Turn the page by itself when the recitation reaches the next page.
@@ -1166,6 +1439,8 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
 
   @override
   void dispose() {
+    Mushaf.changed.removeListener(_fontsCame);
+    _zoom.dispose();
     Recitation.I.removeListener(_follow);
     Recitation.I.stop();
     for (final r in _tap.values) {
@@ -1175,76 +1450,88 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
     super.dispose();
   }
 
-  TapGestureRecognizer _tapFor(int s, int a) => _tap.putIfAbsent('$s:$a', () => TapGestureRecognizer()..onTap = () => setState(() => selected = selected == (s, a) ? null : (s, a)));
+  /// «وضع الحفظ»: ayat shown so far on these pages (the rest show the first letter of each word).
+  final revealed = <(int, int)>{};
+
+  TapGestureRecognizer _tapFor(int s, int a) => _tap.putIfAbsent(
+        '$s:$a',
+        () => TapGestureRecognizer()
+          ..onTap = () => setState(() {
+                if (Settings.I.hifz && !revealed.contains((s, a))) {
+                  revealed.add((s, a));
+                  return;
+                }
+                selected = selected == (s, a) ? null : (s, a);
+              }),
+      );
 
   void _play(int s, int a) {
     final surah = all[s - 1];
     Recitation.I.start([for (var k = a; k <= surah.ayat.length; k++) (s, k)], Settings.I.reciter);
   }
 
-  Future<void> _setSize(double v) async {
-    setState(() => size = v);
-    (await SharedPreferences.getInstance()).setDouble('mushaf.size2', v);
+
+  /// Day mushaf (paper and ink) or the night one.
+  bool light = false;
+
+  static const _paper = Color(0xFFF7F0E1), _ink = Color(0xFF231629);
+
+  Future<void> _toggle(String key, bool v, void Function(bool) set) async {
+    HapticFeedback.selectionClick();
+    setState(() => set(v));
+    (await SharedPreferences.getInstance()).setBool(key, v);
   }
 
   Widget _page(int p) {
-    final ayat = QuranMeta.ayatOn(p, all);
-    if (ayat.isEmpty) return const SizedBox();
-    return ListenableBuilder(
-      listenable: Recitation.I,
-      builder: (_, __) {
-        final cur = Recitation.I.current;
-        final blocks = <Widget>[];
-        var spans = <InlineSpan>[];
-        void flush() {
-          if (spans.isEmpty) return;
-          blocks.add(
-            Text.rich(
-              TextSpan(children: spans),
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.rtl,
-              style: SK.q(size, h: 2.0),
-            ),
-          );
-          spans = [];
-        }
-
-        for (final (s, a) in ayat) {
-          if (a == 1) {
-            flush();
-            blocks.add(SurahFrame(all[s - 1].name));
-            if (s != 1 && s != 9) blocks.add(Text(bismillah, textAlign: TextAlign.center, style: SK.q(size * 0.92)));
-          }
-          final on = (cur != null && cur.$1 == s && cur.$2 == a) || selected == (s, a);
-          if (mark == (s, a)) spans.add(const WidgetSpan(alignment: PlaceholderAlignment.middle, child: StopRibbon()));
-          spans.add(
-            TextSpan(
-              text: all[s - 1].ayat[a - 1],
-              recognizer: _tapFor(s, a),
-              style: on
-                  ? TextStyle(backgroundColor: SK.lilac.withValues(alpha: 0.22), color: Colors.white)
-                  : (Settings.I.ayahBookmarks.contains('$s:$a') ? const TextStyle(color: SK.lilacSoft) : null),
-            ),
-          );
-          spans.add(ayahEnd(a));
-        }
-        flush();
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 78, 16, 190),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ...blocks,
-              const SizedBox(height: 14),
-              Center(
-                child: Text(arabicDigits(p), style: SK.t(13, c: SK.candle)),
-              ),
-            ],
-          ),
-        );
-      },
+    final top = MediaQuery.paddingOf(context).top + 74;
+    final bottom = (playerShown ? 190 : 44) + MediaQuery.paddingOf(context).bottom;
+    // the printed page once its font is on the phone (and not in memorisation mode, which needs letters)
+    if (Mushaf.pages.isNotEmpty && Mushaf.ready.contains(p)) {
+      final page = Padding(
+        padding: EdgeInsets.fromLTRB(10, top, 10, bottom),
+        child: ListenableBuilder(
+          listenable: Recitation.I,
+          builder: (_, _) {
+            final cur = Recitation.I.current;
+            return MadinahPage(
+              page: p,
+              ink: light ? _ink : const Color(0xFFF2EDE4),
+              accent: mushafAccent(light: light),
+              names: [for (final s in all) s.name],
+              mark: mark,
+              scale: scale,
+              hidden: (s, a) => Settings.I.hifz && !revealed.contains((s, a)),
+              tapFor: _tapFor,
+              styleFor: (s, a) {
+                final on = (cur != null && cur.$1 == s && cur.$2 == a) || selected == (s, a);
+                if (on) return TextStyle(backgroundColor: SK.lilac.withValues(alpha: light ? 0.30 : 0.22));
+                if (Settings.I.ayahBookmarks.contains('$s:$a')) return TextStyle(color: light ? SK.lilacDeep : SK.lilacSoft);
+                return null;
+              },
+            );
+          },
+        ),
+      );
+      // pinch to zoom in (the page stays put while zoomed; pinch back to turn pages again)
+      if (scale > 1.02) return page;
+      return InteractiveViewer(
+        transformationController: p == this.page ? _zoom : null,
+        minScale: 1,
+        maxScale: 3,
+        child: page,
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, top, 16, bottom),
+      child: PagePending(page: p, ink: light ? _ink : const Color(0xFFF2EDE4)),
     );
   }
+
+  final _zoom = TransformationController();
+  bool zoomed = false;
+
+  /// «حجم الخط» in the mushaf: 1 = the page as printed; up to 1.8 the words flow larger.
+  double scale = 1;
 
   @override
   Widget build(BuildContext context) {
@@ -1254,10 +1541,12 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
       backgroundColor: SK.bg,
       body: Stack(
         children: [
-          Positioned.fill(child: Container(color: const Color(0xFF140B20))),
+          Positioned.fill(
+            child: AnimatedContainer(duration: const Duration(milliseconds: 300), color: light ? _paper : const Color(0xFF140B20)),
+          ),
           Positioned.fill(
             child: all.isEmpty || QuranMeta.pages.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: SK.lilac))
+                ? Center(child: CircularProgressIndicator(color: SK.lilac))
                 : NotificationListener<UserScrollNotification>(
                     onNotification: (n) => n.metrics.axis == Axis.vertical ? onScroll(n) : false,
                     child: GestureDetector(
@@ -1265,12 +1554,18 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
                       onTap: () => selected != null ? setState(() => selected = null) : toggleChrome(),
                       child: PageView.builder(
                         controller: pc,
+                        allowImplicitScrolling: true, // the next page is laid out before you swipe to it
+                        physics: zoomed ? const NeverScrollableScrollPhysics() : null,
                         itemCount: 604,
                         onPageChanged: (p) {
                           setState(() {
                             page = p + 1;
                             selected = null;
                           });
+                          _zoom.value = Matrix4.identity();
+                          for (final q in [p + 2, p + 3, p]) {
+                            if (q >= 1 && q <= 604) Mushaf.ensure(q);
+                          }
                           SharedPreferences.getInstance().then((sp) => sp.setInt('mushaf.last', p + 1));
                           final first = QuranMeta.ayatOn(p + 1, all).first;
                           ReadMark.save(first.$1, first.$2);
@@ -1290,7 +1585,10 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
               child: ReaderTopBar(
                 title: first == null ? '' : 'سورة ${all[first.$1 - 1].name}',
                 subtitle: first == null ? '' : 'الجزء ${arabicDigits(QuranMeta.juzOf(first.$1, first.$2))} · الحزب ${arabicDigits(QuranMeta.hizbOf(first.$1, first.$2))} · صفحة ${arabicDigits(page)}',
-                actions: [BarIcon('type', tip: 'حجم الخط', onTap: () => showSizeSheet(context, size, 20, 38, _setSize))],
+                actions: [
+                  BarIcon('type', tip: 'حجم الخط', onTap: _sizeSheet),
+                  BarIcon(light ? 'moon' : 'sun', tip: light ? 'مصحف ليلي' : 'مصحف نهاري', onTap: () => _toggle('mushaf.light', !light, (v) { light = v; Settings.I.mushafLight = v; Settings.I.save(); })),
+                ],
               ),
             ),
           ),
@@ -1304,12 +1602,19 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
                 if (sel != null && all.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: AyahActionBar(surah: all[sel.$1 - 1], a: sel.$2, onPlay: () => _play(sel.$1, sel.$2), onChanged: () => setState(() {}), onClose: () => setState(() => selected = null)),
+                    child: AyahActionBar(
+                      surah: all[sel.$1 - 1],
+                      a: sel.$2,
+                      onPlay: () {
+                        playerAway = false;
+                        _play(sel.$1, sel.$2);
+                      },
+                      onChanged: () => setState(() {}),
+                      onClose: () => setState(() => selected = null),
+                    ),
                   ),
-                slide(
-                  top: false,
-                  keep: true,
-                  child: ReaderPlayerBar(
+                dock(
+                  ReaderPlayerBar(
                     label: 'استمع للصفحة',
                     onPlay: () {
                       if (all.isEmpty) return;
@@ -1326,6 +1631,46 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
   }
 }
 
+/// «حجم الخط» of the Qur'an: one size for the pages and the long scroll.
+void showQuranSize(BuildContext context, VoidCallback changed) {
+  HapticFeedback.selectionClick();
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) {
+        final v = Settings.I.quranScale;
+        return Sheet(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('حجم الخط', style: SK.t(18)),
+            const SizedBox(height: 4),
+            Text(v <= 1.02 ? 'زي المصحف المطبوع بالظبط، في الصفحات وفي السورة كلها' : 'أكبر من المطبوع: الصفحة بتتمرّر لتحت جوه نفسها، ويمين وشمال لسه بيقلّب', style: SK.t(12, c: SK.text3, h: 1.5)),
+            Row(children: [
+              Text('أ', style: SK.t(13, c: SK.text3)),
+              Expanded(
+                child: Slider(
+                  value: v,
+                  min: 1,
+                  max: 1.8,
+                  divisions: 8,
+                  activeColor: SK.lilac,
+                  onChanged: (x) {
+                    Settings.I.quranScale = x;
+                    set(() {});
+                    changed();
+                  },
+                  onChangeEnd: (_) => Settings.I.save(),
+                ),
+              ),
+              Text('أ', style: SK.t(22, c: SK.text3)),
+            ]),
+          ]),
+        );
+      },
+    ),
+  );
+}
+
 /// Opens the mushaf at the last page read.
 Future<void> openMushaf(BuildContext context) async {
   final sp = await SharedPreferences.getInstance();
@@ -1335,40 +1680,274 @@ Future<void> openMushaf(BuildContext context) async {
 
 /// Sleep timer for recitation: the voice fades out gently, or stops when the surah ends.
 Future<void> showSleepSheet(BuildContext context) => showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final r = Recitation.I;
-        Widget opt(String label, VoidCallback onTap, {bool on = false}) => InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () {
-                onTap();
-                Navigator.pop(ctx);
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                margin: const EdgeInsets.symmetric(vertical: 2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: on ? SK.candle.withValues(alpha: 0.10) : null,
-                  border: Border.all(color: on ? SK.candle.withValues(alpha: 0.4) : Colors.transparent),
-                ),
-                child: Row(children: [Text(label, style: SK.t(15.5)), const Spacer(), if (on) const Ico('check', size: 17, color: SK.candle)]),
-              ),
-            );
-        return Sheet(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
+  context: context,
+  backgroundColor: Colors.transparent,
+  builder: (ctx) {
+    final r = Recitation.I;
+    Widget opt(String label, VoidCallback onTap, {bool on = false}) => InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        onTap();
+        Navigator.pop(ctx);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: on ? SK.candle.withValues(alpha: 0.10) : null,
+          border: Border.all(color: on ? SK.candle.withValues(alpha: 0.4) : Colors.transparent),
+        ),
+        child: Row(
+          children: [
+            Text(label, style: SK.t(15.5)),
+            const Spacer(),
+            if (on) const Ico('check', size: 17, color: SK.candle),
+          ],
+        ),
+      ),
+    );
+    return Sheet(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
               const Ico('moon', size: 18, color: SK.candle),
               const SizedBox(width: 8),
               Text('مؤقّت النوم', style: SK.t(20, w: FontWeight.w300)),
-            ]),
-            Padding(padding: const EdgeInsets.fromLTRB(2, 4, 2, 10), child: Text('الصوت بيوطى بالراحة لحد ما يقف', style: SK.t(12.5, c: SK.text3))),
-            for (final m in [15, 30, 45, 60]) opt('${arabicDigits(m)} دقيقة', () => r.setSleep(Duration(minutes: m))),
-            opt('لحد آخر السورة', () => r.setSleep(null, endOfSurah: true), on: r.sleepEndOfSurah),
-            if (r.sleepOn) opt('إلغاء المؤقّت', () => r.setSleep(null)),
-          ]),
-        );
-      },
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 4, 2, 10),
+            child: Text('الصوت بيوطى بالراحة لحد ما يقف', style: SK.t(12.5, c: SK.text3)),
+          ),
+          for (final m in [15, 30, 45, 60]) opt('${arabicDigits(m)} دقيقة', () => r.setSleep(Duration(minutes: m))),
+          opt('لحد آخر السورة', () => r.setSleep(null, endOfSurah: true), on: r.sleepEndOfSurah),
+          if (r.sleepOn) opt('إلغاء المؤقّت', () => r.setSleep(null)),
+        ],
+      ),
     );
+  },
+);
+
+// ---------- the printed Madinah page (KFGQPC page fonts, 15 lines) ----------
+
+/// One mushaf page exactly as printed: 15 lines, each word in the page's own font. One text size
+/// for the page (the widest line meets the width, the 15 lines fill the height); short lines centred.
+class MadinahPage extends StatelessWidget {
+  const MadinahPage({super.key, required this.page, required this.ink, required this.accent, required this.names, this.mark, required this.styleFor, required this.tapFor, this.scale = 1, this.hidden});
+  /// «وضع الحفظ»: ayat still hidden show their first word, the rest faint, until tapped.
+  final bool Function(int s, int a)? hidden;
+  final int page;
+  /// 1: the page as printed, fitted to the screen. Larger: the page's words flow at that size
+  /// (same hand, same order) and the page scrolls down; left and right still turn pages.
+  final double scale;
+  final Color ink, accent;
+  final List<String> names; // surah names, 1-based through index - 1
+  final (int, int)? mark;
+  final TextStyle? Function(int s, int a) styleFor;
+  final GestureRecognizer Function(int s, int a) tapFor;
+
+  /// An ayah's words on this line; in memorisation mode only its first word reads, the rest is faint.
+  List<InlineSpan> _words(MushafGroup g, TextStyle? st) {
+    final r = tapFor(g.s, g.a);
+    if (hidden?.call(g.s, g.a) != true) return [TextSpan(text: g.words, recognizer: r, style: st)];
+    final faint = (st ?? const TextStyle()).copyWith(color: ink.withValues(alpha: 0.12));
+    if (!Mushaf.startsAyah(page, g)) return [TextSpan(text: g.words, recognizer: r, style: faint)];
+    final i = g.words.indexOf(' ');
+    if (i < 0) return [TextSpan(text: g.words, recognizer: r, style: st)];
+    return [TextSpan(text: g.words.substring(0, i), recognizer: r, style: st), TextSpan(text: g.words.substring(i), recognizer: r, style: faint)];
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, c) {
+        final lines = Mushaf.pages[page - 1];
+        final extras = Mushaf.extras(page);
+        final rows = page <= 2 ? 8 : 15;
+        final fam = Mushaf.family(page);
+        // Like the print: every full line runs exactly edge to edge, the short ones (a surah's end)
+        // sit centred, and nothing ever passes the edge. Each line is measured in this page's font.
+        final (_, fitRow) = Mushaf.fit(Size(c.maxWidth, c.maxHeight));
+        final rowH = page <= 2 ? math.min(c.maxHeight / rows, fitRow * 1.15) : fitRow;
+        final w = c.maxWidth * 0.995;
+        String plain(MushafLine l) {
+          final b = StringBuffer();
+          for (final g in l.groups) {
+            if (g.words.isNotEmpty) {
+              if (b.isNotEmpty) b.write(' ');
+              b.write(g.words);
+            }
+            if (g.end.isNotEmpty) b.write(' ${g.end}');
+          }
+          return b.toString();
+        }
+
+        final at40 = <int, double>{};
+        var widest = 1.0;
+        for (final l in lines) {
+          final tp = TextPainter(text: TextSpan(text: plain(l), style: TextStyle(fontFamily: fam, fontSize: 40)), textDirection: TextDirection.rtl, maxLines: 1)..layout();
+          at40[l.n] = tp.width;
+          if (tp.width > widest) widest = tp.width;
+        }
+        final fs = 40.0 * math.min(w / widest, rowH * 1.02 / 72);
+        double sizeOf(MushafLine l) {
+          final lw = at40[l.n] ?? widest;
+          if (page > 2 && lw >= widest * 0.86) return math.min(40.0 * w / lw, fs * 1.12); // a full line: edge to edge
+          return fs;
+        }
+
+        Widget line(MushafLine l) {
+          final spans = <InlineSpan>[];
+          for (final g in l.groups) {
+            if (mark == (g.s, g.a) && (g.words.isNotEmpty)) spans.add(const WidgetSpan(alignment: PlaceholderAlignment.middle, child: StopRibbon()));
+            final st = styleFor(g.s, g.a);
+            if (g.words.isNotEmpty) {
+              if (spans.isNotEmpty) spans.add(const TextSpan(text: ' '));
+              spans.addAll(_words(g, st));
+            }
+            if (g.end.isNotEmpty) {
+              spans.add(TextSpan(text: ' ${g.end}', recognizer: tapFor(g.s, g.a), style: (st ?? const TextStyle()).copyWith(color: accent)));
+            }
+          }
+          // scaleDown: a guard so a line can never be cut, whatever the phone's text rendering
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(TextSpan(children: spans), maxLines: 1, softWrap: false, textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontFamily: fam, fontFamilyFallback: const [SK.ui], fontSize: sizeOf(l), color: ink, height: 1.0)),
+          );
+        }
+
+        if (scale > 1.02) {
+          final big = fs * scale;
+          final blocks = <Widget>[];
+          var spans = <InlineSpan>[];
+          void flush() {
+            if (spans.isEmpty) return;
+            blocks.add(Text.rich(TextSpan(children: spans), textAlign: TextAlign.justify, textDirection: TextDirection.rtl, style: TextStyle(fontFamily: fam, fontSize: big, color: ink, height: rowH / fs)));
+            spans = [];
+          }
+
+          for (var n = 1; n <= rows; n++) {
+            final ex = extras[n];
+            if (ex != null) {
+              flush();
+              blocks.add(ex.$1 == 'frame'
+                  ? SurahFrame(names[ex.$2 - 1], ink: ink, accent: accent, height: rowH * scale * 0.86, gap: rowH * scale * 0.07)
+                  : SizedBox(height: rowH * scale, child: Center(child: Basmala(size: fs * scale * 0.95, color: ink))));
+              continue;
+            }
+            final l = lines.where((x) => x.n == n).firstOrNull;
+            if (l == null) continue;
+            for (final g in l.groups) {
+              if (mark == (g.s, g.a) && g.words.isNotEmpty) spans.add(const WidgetSpan(alignment: PlaceholderAlignment.middle, child: StopRibbon()));
+              final st = styleFor(g.s, g.a);
+              if (g.words.isNotEmpty) spans..addAll(_words(g, st))..add(const TextSpan(text: ' '));
+              if (g.end.isNotEmpty) spans.add(TextSpan(text: '${g.end} ', recognizer: tapFor(g.s, g.a), style: (st ?? const TextStyle()).copyWith(color: accent)));
+            }
+          }
+          flush();
+          return SingleChildScrollView(padding: const EdgeInsets.only(bottom: 40), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: blocks));
+        }
+
+        final byN = {for (final l in lines) l.n: l};
+        final children = <Widget>[
+          for (var n = 1; n <= rows; n++)
+            if (byN[n] != null)
+              SizedBox(height: rowH, child: Center(child: line(byN[n]!)))
+            else if (extras[n] != null)
+              SizedBox(
+                height: rowH,
+                child: extras[n]!.$1 == 'frame'
+                    ? SurahFrame(names[extras[n]!.$2 - 1], ink: ink, accent: accent, height: rowH * 0.86, gap: rowH * 0.07)
+                    : Center(child: Basmala(size: fs * 0.95, color: ink)),
+              )
+            else if (page > 2)
+              SizedBox(height: rowH),
+        ];
+        return Column(mainAxisAlignment: MainAxisAlignment.center, children: children);
+      });
+}
+
+/// The basmala over each surah, in the printed hand (al-Fatiha's page font, which ships with the app).
+class Basmala extends StatelessWidget {
+  const Basmala({super.key, required this.size, this.color = SK.pearl});
+  final double size;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: Mushaf.changed,
+        builder: (_, _, _) => Mushaf.ready.contains(1) && Mushaf.pages.isNotEmpty
+            ? Text(Mushaf.basmala, textDirection: TextDirection.rtl, style: TextStyle(fontFamily: Mushaf.family(1), fontSize: size, height: 1.2, color: color))
+            : SizedBox(height: size * 1.2),
+      );
+}
+
+/// Lines drawn faint while the printed text comes (a second or two the first time).
+class QuranSkeleton extends StatelessWidget {
+  const QuranSkeleton({super.key, required this.lines, required this.row, this.ink = SK.pearl, this.last = 0.55});
+  final int lines;
+  final double row, last;
+  final Color ink;
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < lines; i++)
+          SizedBox(
+            height: row,
+            child: Center(
+              child: FractionallySizedBox(
+                widthFactor: i == lines - 1 ? last : 1,
+                child: Container(height: row * 0.22, decoration: BoxDecoration(color: ink.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(99))),
+              ),
+            ),
+          ),
+      ]);
+}
+
+/// A page whose font isn't on the phone yet: its lines drawn faint while it comes; offline, a word
+/// on why (once is enough: after that it opens without internet).
+class PagePending extends StatefulWidget {
+  const PagePending({super.key, required this.page, required this.ink});
+  final int page;
+  final Color ink;
+  @override
+  State<PagePending> createState() => _PagePendingState();
+}
+
+class _PagePendingState extends State<PagePending> {
+  bool offline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _try();
+  }
+
+  Future<void> _try() async {
+    if (offline) setState(() => offline = false);
+    final ok = await Mushaf.ensure(widget.page);
+    if (!ok && mounted) setState(() => offline = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (_, c) => Stack(children: [
+          QuranSkeleton(lines: 15, row: c.maxHeight / 15, ink: widget.ink),
+          if (offline)
+            Center(
+              child: Glass(
+                radius: 22,
+                padding: const EdgeInsets.all(18),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('الصفحة دي محتاجة نت أول مرة بس', style: SK.t(15)),
+                  const SizedBox(height: 4),
+                  Text('بعد كده بتفتح من غير نت على طول', style: SK.t(12, c: SK.text3)),
+                  const SizedBox(height: 12),
+                  SizedBox(width: 160, child: GlassPill(label: 'جرّب تاني', height: 44, onTap: _try)),
+                ]),
+              ),
+            ),
+        ]),
+      );
+}

@@ -44,8 +44,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       transitionDuration: const Duration(milliseconds: 600),
-      pageBuilder: (_, __, ___) => const HomeShell(),
-      transitionsBuilder: (_, a, __, c) => FadeTransition(opacity: a, child: c),
+      pageBuilder: (_, _, _) => const HomeShell(),
+      transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
     ));
   }
 
@@ -54,7 +54,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final h = MediaQuery.sizeOf(context).height;
     return Scaffold(
       body: Stack(children: [
-        Positioned.fill(child: LivingBackground(image: imgs[step], orbAt: h * (step == 1 ? 0.3 : 0.26))),
+        Positioned.fill(child: LivingBackground(image: imgs[step], orbAt: h * (step == 1 ? 0.3 : 0.26), painting: true)),
         // the lower half settles into the night so text and buttons read cleanly
         const Positioned.fill(
           child: IgnorePointer(
@@ -137,14 +137,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     SizedBox(
                       height: 34,
                       child: FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: granted[i] ? SK.lilac.withValues(alpha: 0.22) : SK.pearl, foregroundColor: granted[i] ? SK.lilacSoft : SK.ink, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
+                        style: FilledButton.styleFrom(backgroundColor: granted[i] ? SK.lilac.withValues(alpha: 0.22) : kGlassOn, foregroundColor: granted[i] ? SK.lilacSoft : SK.pearl, side: BorderSide(color: granted[i] ? Colors.transparent : kGlassOnEdge), shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 14)),
                         onPressed: granted[i]
                             ? null
                             : () async {
                                 await rows[i].$4();
                                 setState(() => granted[i] = true);
                               },
-                        child: Text(granted[i] ? 'تم' : 'اسمح', style: SK.t(13, w: FontWeight.w600, c: granted[i] ? SK.lilacSoft : SK.ink)),
+                        child: Text(granted[i] ? 'تم' : 'اسمح', style: SK.t(13, w: FontWeight.w600, c: granted[i] ? SK.lilacSoft : SK.pearl)),
                       ),
                     ),
                   ]),
@@ -191,10 +191,10 @@ class WelcomeAccount extends StatelessWidget {
         );
     return ListenableBuilder(
       listenable: Account.I,
-      builder: (_, __) => Column(mainAxisSize: MainAxisSize.min, children: [
+      builder: (_, _) => Column(mainAxisSize: MainAxisSize.min, children: [
         ShaderMask(
           blendMode: BlendMode.srcIn,
-          shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [SK.pearl, SK.lilac]).createShader(r),
+          shaderCallback: (r) => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [SK.pearl, SK.lilac]).createShader(r),
           child: Image.asset('assets/brand/logo.png', width: 210, fit: BoxFit.contain),
         ),
         const SizedBox(height: 8),
@@ -246,15 +246,15 @@ class AccountPitchScreen extends StatelessWidget {
       Settings.I.save();
       Navigator.of(context).pushReplacement(PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (_, __, ___) => const HomeShell(),
-        transitionsBuilder: (_, a, __, c) => FadeTransition(opacity: a, child: c),
+        pageBuilder: (_, _, _) => const HomeShell(),
+        transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
       ));
     }
 
     final h = MediaQuery.sizeOf(context).height;
     return Scaffold(
       body: Stack(children: [
-        Positioned.fill(child: LivingBackground(image: 'assets/bg/welcome.jpg', orbAt: h * 0.26)),
+        Positioned.fill(child: LivingBackground(image: 'assets/bg/welcome.jpg', orbAt: h * 0.26, painting: true)),
         const Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00120A1C), Color(0x00120A1C), Color(0xD9120A1C), Color(0xF2120A1C)], stops: [0, .32, .6, 1]))),

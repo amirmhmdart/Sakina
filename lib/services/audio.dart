@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../data/settings.dart';
+
 /// One downloadable adhan in the online catalog.
 class RemoteAdhan {
   const RemoteAdhan(this.id, this.title, this.origin, this.url, {this.fajr = false});
@@ -22,10 +24,14 @@ const _pt = 'https://praytimes.org/audio/sunni/';
 const _al = 'https://cdn.aladhan.com/audio/adhans/';
 const _pl = 'https://prayertime.live/audio/adhan/';
 
-/// Sources chosen by the owner: praytimes.org, aladhan.com, prayertime.live (personal use).
+/// Sources chosen by the owner: praytimes.org, aladhan.com, prayertime.live, and Sakina's own «voices»
+/// release on GitHub (files the owner added, AAC for size). Personal use.
+const _gh = 'https://github.com/amirmhmdart/Sakina/releases/download/voices/';
+
 const adhanCatalog = [
+  RemoteAdhan('dl_abumuawiya', 'محمد أبو معاوية', 'Beautiful Azan', '${_gh}abu-muawiya-adhan.m4a'),
   RemoteAdhan('dl_alafasy_dubai', 'مشاري العفاسي · دبي', 'الكويت', '${_al}a4.mp3'),
-  RemoteAdhan('dl_alafasy_2', 'مشاري العفاسي · ٢', 'الكويت', '${_al}a7.mp3'),
+  RemoteAdhan('dl_alafasy_2', 'مشاري العفاسي · 2', 'الكويت', '${_al}a7.mp3'),
   RemoteAdhan('dl_ozcan', 'حافظ مصطفى أوزجان', 'تركيا', '${_al}a2.mp3'),
   RemoteAdhan('dl_halab', 'أذان حلب', 'سوريا', '${_pt}Adhan-Halab.mp3'),
   RemoteAdhan('dl_hussaini', 'الحسيني', 'مصر', '${_pt}Al-Hussaini.mp3'),
@@ -38,11 +44,11 @@ const adhanCatalog = [
   RemoteAdhan('dl_hafizmurad', 'حافظ مراد', 'تركيا', '${_pt}Hafiz-Murad.mp3'),
   RemoteAdhan('dl_sharifdoman', 'شريف دومان', 'تركيا', '${_pt}Sharif-Doman.mp3'),
   RemoteAdhan('dl_yusufislam', 'يوسف إسلام', 'بريطانيا', '${_pt}Yusuf-Islam.mp3'),
-  RemoteAdhan('dlf_abdulbasit6', 'فجر · عبد الباسط ٢', 'مصر', '${_pl}022-abdulbasit-abdusamad-6-fajr.mp3', fajr: true),
+  RemoteAdhan('dlf_abdulbasit6', 'فجر · عبد الباسط 2', 'مصر', '${_pl}022-abdulbasit-abdusamad-6-fajr.mp3', fajr: true),
   RemoteAdhan('dlf_mejlad', 'فجر · أحمد نواف المجلاد', 'الكويت', '${_pl}074-ahmad-nawaf-al-mejlad-2-fajr.mp3', fajr: true),
   RemoteAdhan('dlf_trablsy', 'فجر · أحمد الطرابلسي', 'الكويت', '${_pl}075-ahmd-at-trablsy-fajr.mp3', fajr: true),
   RemoteAdhan('dlf_aburaheq', 'فجر · إبراهيم جبر أبو راهق', '', '${_pl}134-ibraheem-jabr-abu-raheq-fajr.mp3', fajr: true),
-  RemoteAdhan('dlf_alafasy4', 'فجر · العفاسي ٢', 'الكويت', '${_pl}158-mishary-rashid-alafasy-4-fajr.mp3', fajr: true),
+  RemoteAdhan('dlf_alafasy4', 'فجر · العفاسي 2', 'الكويت', '${_pl}158-mishary-rashid-alafasy-4-fajr.mp3', fajr: true),
   RemoteAdhan('dlf_aassaf', 'فجر · ياسين العساف', 'العراق', '${_pl}225-yaseen-al-aassaf-2-fajr.mp3', fajr: true),
   RemoteAdhan('dlf_toubar', 'فجر · نصر الدين طوبار', 'مصر', '${_pl}110-nasreddine-toubar-fajr.mp3', fajr: true),
   RemoteAdhan('dlf_cairo', 'فجر · القاهرة', 'مصر', '${_pl}040-adhan-fajr-cairo-egypt.mp3', fajr: true),
@@ -55,7 +61,10 @@ class Reciter {
   final String id;
   final String name;
   final String server; // mp3quran: <server>/<001>.mp3
-  final String everyAyah; // everyayah.com folder, for single ayat
+  final String everyAyah; // everyayah.com folder, for single ayat ('' = whole surahs only)
+
+  /// Recordings that exist only as whole surahs (another riwayah, an old recording).
+  bool get surahOnly => everyAyah.isEmpty;
 }
 
 const _mq = 'https://cdn.mp3quran.net/audio/';
@@ -73,6 +82,13 @@ const reciters = [
   Reciter('yasser-dosari/r1', 'ياسر الدوسري', '${_mq}yasser-dosari/r1/', 'Yasser_Ad-Dussary_128kbps'),
   Reciter('nasser-qatami/r1', 'ناصر القطامي', '${_mq}nasser-qatami/r1/', 'Nasser_Alqatami_128kbps'),
   Reciter('ali-hudhaifi/r1', 'علي الحذيفي', '${_mq}ali-hudhaifi/r1/', 'Hudhaify_128kbps'),
+  // whole surahs only: Minshawi's 1387 AH recording and other riwayat (mp3quran.net)
+  Reciter('muhammad-minshawi/r4', 'المنشاوي · تسجيل 1387هـ', '${_mq}muhammad-minshawi/r4/', ''),
+  Reciter('mahmoud-husary/r3', 'الحصري · ورش عن نافع', '${_mq}mahmoud-husary/r3/', ''),
+  Reciter('mahmoud-husary/r5', 'الحصري · قالون عن نافع', '${_mq}mahmoud-husary/r5/', ''),
+  Reciter('mahmoud-husary/r4', 'الحصري · الدوري عن أبي عمرو', '${_mq}mahmoud-husary/r4/', ''),
+  Reciter('ahmad-deeban/r2', 'أحمد ديبان · شعبة عن عاصم', '${_mq}ahmad-deeban/r2/', ''),
+  Reciter('ahmad-deeban/r4', 'أحمد ديبان · البزي عن ابن كثير', '${_mq}ahmad-deeban/r4/', ''),
 ];
 
 Reciter reciterById(String id) => reciters.firstWhere((r) => r.id == id, orElse: () => reciters.first);
@@ -175,6 +191,15 @@ class Recitation extends ChangeNotifier {
   /// Jumps to the previous (-1) or next (+1) ayah in the queue.
   Future<void> skip(int d) async {
     if (!playing) return;
+    if (whole != null) {
+      // continuous: previous / next surah
+      final n = (whole! + d).clamp(1, 114);
+      if (n == whole) return;
+      whole = n;
+      notifyListeners();
+      await _playWhole();
+      return;
+    }
     final i = (index + d).clamp(0, queue.length - 1);
     if (i == index) return;
     index = i;
@@ -183,15 +208,42 @@ class Recitation extends ChangeNotifier {
   }
 
   (int, int)? get current => index >= 0 && index < queue.length ? queue[index] : null;
-  bool get playing => current != null;
+  bool get playing => current != null || whole != null;
+
+  /// The surah playing as one continuous recording (no ayah-by-ayah), when chosen or when the
+  /// reciter only exists as whole surahs.
+  int? whole;
 
   Future<void> start(List<(int, int)> ayat, String reciter, {int from = 0}) async {
     await Listen.stop();
-    queue = ayat;
     reciterId = reciter;
+    if (ayat.isNotEmpty && (Settings.I.wholeSurah || reciterById(reciter).surahOnly)) {
+      queue = [];
+      index = -1;
+      whole = ayat[from.clamp(0, ayat.length - 1)].$1;
+      notifyListeners();
+      await _playWhole();
+      return;
+    }
+    whole = null;
+    queue = ayat;
     index = from;
     notifyListeners();
     await _play();
+  }
+
+  Future<void> _playWhole() async {
+    final n = whole;
+    if (n == null) return;
+    final r = reciterById(reciterId);
+    final f = await localFile('surah_${r.id}_$n');
+    try {
+      await _p.stop();
+      await _p.play(await f.exists() ? DeviceFileSource(f.path) : UrlSource(surahUrl(r, n)));
+      if (speed != 1.0) await _p.setPlaybackRate(speed);
+    } catch (_) {
+      await stop();
+    }
   }
 
   Future<void> _play() async {
@@ -210,6 +262,14 @@ class Recitation extends ChangeNotifier {
 
   void _next() {
     if (!playing) return;
+    if (whole != null) {
+      if (repeatAyah) {
+        _playWhole(); // repeat the surah
+      } else {
+        stop();
+      }
+      return;
+    }
     if (sleepEndOfSurah && !repeatAyah) {
       final c = current!;
       final nx = index + 1 < queue.length ? queue[index + 1] : null;
@@ -240,6 +300,7 @@ class Recitation extends ChangeNotifier {
     await _p.setVolume(1);
     index = -1;
     queue = [];
+    whole = null;
     notifyListeners();
   }
 

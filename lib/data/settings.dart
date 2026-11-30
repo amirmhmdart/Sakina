@@ -19,15 +19,17 @@ const prayerNames = {
 const alertModeNames = ['صامت', 'تنبيه', 'أذان قصير', 'أذان كامل'];
 
 class PrayerAlert {
-  PrayerAlert({this.mode = 3, this.preMinutes = 0, this.iqama = false, this.iqamaAfter = 15});
+  PrayerAlert({this.mode = 3, this.preMinutes = 0, this.iqama = false, this.iqamaAfter = 15, this.voice, this.volume});
   int mode;
   int preMinutes;
   bool iqama;
   int iqamaAfter;
+  String? voice; // this prayer's own adhan voice; null = the general one (or the Fajr one)
+  double? volume; // this prayer's own volume (0..1); null = the general adhan volume
 
-  Map<String, dynamic> toJson() => {'mode': mode, 'pre': preMinutes, 'iq': iqama, 'iqa': iqamaAfter};
+  Map<String, dynamic> toJson() => {'mode': mode, 'pre': preMinutes, 'iq': iqama, 'iqa': iqamaAfter, if (voice != null) 'v': voice, if (volume != null) 'vol': volume};
   factory PrayerAlert.fromJson(Map<String, dynamic> j) =>
-      PrayerAlert(mode: j['mode'] ?? 3, preMinutes: j['pre'] ?? 0, iqama: j['iq'] ?? false, iqamaAfter: j['iqa'] ?? 15);
+      PrayerAlert(mode: j['mode'] ?? 3, preMinutes: j['pre'] ?? 0, iqama: j['iq'] ?? false, iqamaAfter: j['iqa'] ?? 15, voice: j['v'], volume: (j['vol'] as num?)?.toDouble());
 }
 
 /// A voice the user added: downloaded from the catalog or picked from the phone's files.
@@ -80,6 +82,7 @@ class Settings extends ChangeNotifier {
   String adhanVoice = 'adhan_alafasy';
   String fajrVoice = 'fajr_makkah';
   bool vibrate = true;
+  bool stopByVolume = true, stopByFlip = true, stopByShake = false; // ways to stop the adhan without opening anything
   double adhanVolume = 0.8; // Sakina's own adhan volume (0..1); -1 = follow the phone's alarm volume
   bool adhanLoud = true; // the adhan sounds even in silent mode and Do Not Disturb
   int adhanStream = 0; // 0 alarm, 1 notification, 2 media (AlMosaly's "sound pattern")
@@ -96,6 +99,47 @@ class Settings extends ChangeNotifier {
   Map<String, String> adhkarDone = {}; // 'morning' / 'evening' → the day they were read
   String muteUntil = ''; // ISO time; adhan alerts are silent until then
   bool ongoingNext = false; // persistent notification with the countdown to the next prayer
+  // «صامت وقت الصلاة»: the phone goes quiet by itself a little after each adhan
+  bool updateCheck = true; // tell me when a new version is on GitHub
+  // «التخصيص»: everything here is the owner's choice, off by default
+  bool adhkarDayLight = false; // morning adhkar on a light, paper-like page
+  bool adhkarNightDark = false; // evening adhkar on a deeper, near-black page
+  bool endReminder = false; // a quarter of an hour before a prayer's time ends, if not prayed yet
+  bool sunriseAlert = false; // a soft alert at sunrise (Fajr's time is over)
+  bool fajrChallenge = false; // the Fajr adhan stops only after solving a small sum
+  bool shortSpoken = false; // «أذان قصير» says «حان الآن موعد أذان …» instead of two takbirs
+  bool mushafLight = false; // the mushaf on a light (paper) page
+  double dim = 0; // «تعتيم الخلفية»: a soft dark veil with grain over the painting, under the glass (0–0.6)
+  double quranScale = 1; // «حجم الخط» of the Qur'an, the same in pages and in the long scroll (1 = as printed)
+  bool mushafOffered = false; // the Qur'an tab offered the whole-mushaf download once
+  bool quranPages = false; // surahs open in the page-by-page mushaf (swipe) instead of the long scroll
+  int mushafTint = 0; // the mushaf ornaments: 0 with the sky, 1 gold, 2 green, 3 silver
+  bool hifz = false;
+  // «أذكاري»: the owner's own adhkar, in their order; optionally read at the end of the morning / evening ones
+  List<Map<String, dynamic>> myAdhkar = []; // {'t': text, 'n': count}
+  bool myAdhkarInDaily = true;
+  // «أذكار على جنب الشاشة»
+  bool tourSeen = false; // «جولة في سكينة» shown once
+  bool sideOn = false;
+  int sideEvery = 300; // seconds between cards
+  int sideFrom = 8 * 60, sideTo = 22 * 60; // minutes of the day
+  bool sideSalawat = true; // the salawat wird spread through the day
+  bool sideDaily = true; // morning / evening adhkar one by one in their time // «وضع الحفظ»: ayat hidden to their first letters until tapped
+  bool wholeSurah = false; // recitation: the surah as one continuous recording, not ayah by ayah
+  int skyScene = 0; // «السما»: 0 follows the time of day, 1–4 a family, 5 «سمايا» (the owner's own picks)
+  List<int> myPaintings = [3, 12, 13, 14, 7]; // «سمايا»: a painting (1–20) for each main page
+  int skyMotion = -1; // -1 automatic (lighter on slow phones), 0 full, 1 lighter, 2 still
+  bool slowPhone = false; // measured once: frames took too long with the full sky
+
+  /// 0 full, 1 lighter (fewer frames, no shooting stars), 2 still.
+  int get motion => skyMotion >= 0 ? skyMotion : (slowPhone ? 1 : 0);
+  /// «الحركة: مقفولة» (or a phone measured too slow): no page transitions or animations.
+  bool get still => skyMotion == 2 || (skyMotion < 0 && slowPhone);
+  bool prayerQuiet = false;
+  bool quietVibrate = false; // vibrate instead of fully silent
+  int quietAfter = 5; // minutes after the adhan
+  int quietFor = 25; // minutes
+  int quietJumuah = 60; // minutes, Friday dhuhr
   List<CustomVoice> customVoices = [];
 
   // reading
@@ -148,6 +192,9 @@ class Settings extends ChangeNotifier {
       vibrate = j['vibrate'] ?? true;
       adhanStream = j['stream'] ?? 0;
       adhanVolume = (j['adhanVol'] ?? 0.8).toDouble();
+      stopByVolume = j['stopVol'] ?? true;
+      stopByFlip = j['stopFlip'] ?? true;
+      stopByShake = j['stopShake'] ?? false;
       adhanLoud = j['adhanLoud'] ?? true;
       morningReminder = j['morning'] ?? true;
       eveningReminder = j['evening'] ?? true;
@@ -162,6 +209,41 @@ class Settings extends ChangeNotifier {
       adhkarDone = Map<String, String>.from(j['adhkarDone'] ?? {});
       muteUntil = j['muteUntil'] ?? '';
       ongoingNext = j['ongoing'] ?? false;
+      updateCheck = j['updates'] ?? true;
+      adhkarDayLight = j['adhkarDay'] ?? false;
+      adhkarNightDark = j['adhkarNight'] ?? false;
+      skyScene = j['skyScene'] ?? 0;
+      if (skyScene > 5) skyScene = 0; // 0.9.4 saved a single painting; now it's a family (1–4) or «سمايا» (5)
+      final mp = [for (final v in (j['myPaintings'] as List? ?? [])) (v as num).toInt()];
+      if (mp.length == 5 && mp.every((v) => v >= 1 && v <= 20)) myPaintings = mp;
+      wholeSurah = j['wholeSurah'] ?? false;
+      hifz = j['hifz'] ?? false;
+      mushafLight = j['mushafLight'] ?? false;
+      quranPages = j['quranPages2'] ?? false; // from 1.0.3 the long scroll is the default; pages are a choice
+      mushafOffered = j['mushafOffered'] ?? false;
+      quranScale = (j['quranScale'] ?? 1).toDouble();
+      dim = (j['dim'] ?? 0).toDouble();
+      mushafTint = j['mushafTint'] ?? 0;
+      fajrChallenge = j['fajrChallenge'] ?? false;
+      endReminder = j['endReminder'] ?? false;
+      sunriseAlert = j['sunriseAlert'] ?? false;
+      myAdhkar = [for (final m in (j['myAdhkar'] as List? ?? [])) Map<String, dynamic>.from(m)];
+      myAdhkarInDaily = j['myAdhkarInDaily'] ?? true;
+      sideOn = j['sideOn'] ?? false;
+      tourSeen = j['tourSeen'] ?? false;
+      sideEvery = j['sideEvery'] ?? 300;
+      sideFrom = j['sideFrom'] ?? 8 * 60;
+      sideTo = j['sideTo'] ?? 22 * 60;
+      sideSalawat = j['sideSalawat'] ?? true;
+      sideDaily = j['sideDaily'] ?? true;
+      shortSpoken = j['shortSpoken'] ?? false;
+      skyMotion = j['skyMotion'] ?? -1;
+      slowPhone = j['slowPhone'] ?? false;
+      prayerQuiet = j['pQuiet'] ?? false;
+      quietVibrate = j['pQuietVib'] ?? false;
+      quietAfter = j['pQuietAfter'] ?? 5;
+      quietFor = j['pQuietFor'] ?? 25;
+      quietJumuah = j['pQuietJum'] ?? 60;
       customVoices = [for (final v in (j['customVoices'] as List? ?? [])) CustomVoice.fromJson(Map<String, dynamic>.from(v))];
       reciter = j['reciter'] ?? reciter;
       dhikrSize = (j['dhikrSize'] ?? 24).toDouble();
@@ -248,6 +330,9 @@ class Settings extends ChangeNotifier {
           'vibrate': vibrate,
           'stream': adhanStream,
           'adhanVol': adhanVolume,
+          'stopVol': stopByVolume,
+          'stopFlip': stopByFlip,
+          'stopShake': stopByShake,
           'adhanLoud': adhanLoud,
           'morning': morningReminder,
           'evening': eveningReminder,
@@ -262,6 +347,39 @@ class Settings extends ChangeNotifier {
           'adhkarDone': adhkarDone,
           'muteUntil': muteUntil,
           'ongoing': ongoingNext,
+          'updates': updateCheck,
+          'adhkarDay': adhkarDayLight,
+          'adhkarNight': adhkarNightDark,
+          'skyScene': skyScene,
+          'myPaintings': myPaintings,
+          'wholeSurah': wholeSurah,
+          'hifz': hifz,
+          'mushafLight': mushafLight,
+          'quranPages2': quranPages,
+          'mushafOffered': mushafOffered,
+          'quranScale': quranScale,
+          'dim': dim,
+          'mushafTint': mushafTint,
+          'fajrChallenge': fajrChallenge,
+          'endReminder': endReminder,
+          'sunriseAlert': sunriseAlert,
+          'myAdhkar': myAdhkar,
+          'myAdhkarInDaily': myAdhkarInDaily,
+          'sideOn': sideOn,
+          'tourSeen': tourSeen,
+          'sideEvery': sideEvery,
+          'sideFrom': sideFrom,
+          'sideTo': sideTo,
+          'sideSalawat': sideSalawat,
+          'sideDaily': sideDaily,
+          'shortSpoken': shortSpoken,
+          'skyMotion': skyMotion,
+          'slowPhone': slowPhone,
+          'pQuiet': prayerQuiet,
+          'pQuietVib': quietVibrate,
+          'pQuietAfter': quietAfter,
+          'pQuietFor': quietFor,
+          'pQuietJum': quietJumuah,
           'customVoices': [for (final v in customVoices) v.toJson()],
           'reciter': reciter,
           'dhikrSize': dhikrSize,

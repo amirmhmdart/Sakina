@@ -74,7 +74,11 @@ class QuranMeta {
   }
 }
 
-String arabicDigits(int n) {
+/// Numbers in the interface are written 0–9 (times, counts, pages, ayah numbers in labels).
+String arabicDigits(int n) => n.toString();
+
+/// Inside the mushaf only (the ayah ornament and the page number, as printed): 0–9.
+String mushafDigits(int n) {
   const d = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   return n.toString().split('').map((c) => d[int.parse(c)]).join();
 }
@@ -110,7 +114,7 @@ class ReadMark {
     await sp.setInt('quran.last', s);
   }
 
-  /// "من شوية" / "من ٣ ساعات" / "امبارح" / "من ٤ أيام".
+  /// "من شوية" / "من 3 ساعات" / "امبارح" / "من 4 أيام".
   String get ago {
     final d = DateTime.now().difference(at);
     if (d.inMinutes < 10) return 'من شوية';

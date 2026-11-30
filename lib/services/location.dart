@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../data/settings.dart';
@@ -7,7 +8,17 @@ class Loc {
   /// Returns null on success, or an Arabic error message.
   static Future<String?> detect() async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) return 'شغّل الـ Location من إعدادات الموبايل';
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        // Location is off: open the switch for them and carry on by ourselves once it's on,
+        // instead of leaving them to find it (people read «شغّل الـ Location» and got stuck).
+        final on = Geolocator.getServiceStatusStream().firstWhere((st) => st == ServiceStatus.enabled).timeout(const Duration(seconds: 90));
+        await Geolocator.openLocationSettings();
+        try {
+          await on;
+        } catch (_) {
+          if (!await Geolocator.isLocationServiceEnabled()) return 'شغّل الـ Location من إعدادات الموبايل، أو اختار مدينتك يدويًا';
+        }
+      }
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return 'محتاجين إذن الموقع، أو اختار مدينتك يدويًا';
@@ -17,11 +28,61 @@ class Loc {
       s.lng = pos.longitude;
       s.manualLocation = false;
       s.method = methodFor(pos.latitude, pos.longitude);
-      s.city = _nearestCityName(pos.latitude, pos.longitude);
+      s.city = await placeName(pos.latitude, pos.longitude);
       await s.save();
       return null;
     } catch (e) {
       return 'معرفناش نحدد موقعك، اختار مدينتك يدويًا';
+    }
+  }
+
+  /// The area's name where you are («المعادي», «15 مايو»), from the phone's geocoder; the nearest
+  /// known city when it can't tell (offline).
+  static Future<String> placeName(double lat, double lng) async {
+    try {
+      final n = await const MethodChannel('sakina/geo').invokeMethod<String>('place', {'lat': lat, 'lng': lng}).timeout(const Duration(seconds: 8));
+      if (n != null && n.trim().isNotEmpty) return n.trim();
+    } catch (_) {}
+    return _nearestCityName(lat, lng);
+  }
+
+  /// When the app opens: if you moved (more than ~3 km) and the location wasn't picked by hand,
+  /// take the new place quietly (no prompts: only if the permission is already there). Returns the
+  /// new name when it changed, for a small note.
+  static Future<String?> refresh() async {
+    final s = Settings.I;
+    if (s.manualLocation) return null;
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return null;
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      final pos = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 12)));
+      final moved = Geolocator.distanceBetween(s.lat, s.lng, pos.latitude, pos.longitude);
+      final unnamed = s.city == 'موقعك الحالي';
+      if (moved < 3000 && !unnamed) return null;
+      final name = await placeName(pos.latitude, pos.longitude);
+      final changed = name != s.city;
+      if (moved >= 3000) {
+        s.lat = pos.latitude;
+        s.lng = pos.longitude;
+        s.method = methodFor(pos.latitude, pos.longitude);
+      }
+      s.city = name;
+      await s.save();
+      return changed && moved >= 3000 ? name : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Android 12+ lets people share only an approximate location. That is fine for prayer times
+  /// (a couple of km), but worth saying, with the way to switch on the precise one.
+  static Future<bool> approximateOnly() async {
+    try {
+      return await Geolocator.getLocationAccuracy() == LocationAccuracyStatus.reduced;
+    } catch (_) {
+      return false;
     }
   }
 

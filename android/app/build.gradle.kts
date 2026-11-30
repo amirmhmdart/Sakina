@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
@@ -40,14 +42,44 @@ android {
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
+                // every signature scheme, so old and new Android versions (and OEM installers) all accept it
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
+        }
+    }
+
+    // Google Play's upload key (keys/key.properties + keys/sakina-upload.jks, private, never in git)
+    val playProps = Properties().apply {
+        val f = rootProject.file("../keys/key.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    if (playProps.getProperty("storeFile") != null) {
+        signingConfigs.create("upload") {
+            storeFile = rootProject.file(playProps.getProperty("storeFile"))
+            storePassword = playProps.getProperty("storePassword")
+            keyAlias = playProps.getProperty("keyAlias")
+            keyPassword = playProps.getProperty("keyPassword")
+        }
+    }
+
+    // two builds of the same app: «github» (APK files, in-app updates) and «play» (Google Play's own
+    // updates; no self-update and no install permission, as Play requires)
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            signingConfig = if (sharedKey.exists()) signingConfigs.getByName("sakina") else signingConfigs.getByName("debug")
+        }
+        create("play") {
+            dimension = "store"
+            signingConfig = if (playProps.getProperty("storeFile") != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }
 
     buildTypes {
         release {
-            // Test builds are signed with the shared debug key so they install straight from the file.
-            signingConfig = if (sharedKey.exists()) signingConfigs.getByName("sakina") else signingConfigs.getByName("debug")
             isMinifyEnabled = false
             isShrinkResources = false
         }

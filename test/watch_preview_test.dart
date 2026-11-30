@@ -79,7 +79,7 @@ Widget _splash() => Stack(alignment: Alignment.center, children: [
       Column(mainAxisSize: MainAxisSize.min, children: [
         ShaderMask(
           blendMode: BlendMode.srcIn,
-          shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [SK.pearl, SK.lilac]).createShader(r),
+          shaderCallback: (r) => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [SK.pearl, SK.lilac]).createShader(r),
           child: Image.memory(File('assets/brand/logo.png').readAsBytesSync(), width: 150),
         ),
         const SizedBox(height: 6),
@@ -142,7 +142,7 @@ Widget _prayers() {
 Widget _tasbih() => Stack(alignment: Alignment.center, children: [
       SizedBox(width: _d - 12, height: _d - 12, child: CircularProgressIndicator(value: 21 / 33, strokeWidth: 6, strokeCap: StrokeCap.round, color: SK.candle, backgroundColor: Colors.white12)),
       Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('سُبْحَانَ اللَّه', style: const TextStyle(fontFamily: SK.dhikr, fontSize: 23, color: SK.lilacSoft)),
+        Text('سُبْحَانَ اللَّه', style: TextStyle(fontFamily: SK.dhikr, fontSize: 23, color: SK.lilacSoft)),
         Text('21', style: SK.t(68, w: FontWeight.w200, h: 1.05)),
         Text('من 33 · المجموع 487', style: SK.t(14, c: SK.text2)),
         const SizedBox(height: 4),

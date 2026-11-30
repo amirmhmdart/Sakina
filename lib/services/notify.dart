@@ -13,7 +13,9 @@ import '../data/adhkar.dart';
 import '../data/prayer.dart';
 import '../data/quran.dart';
 import '../data/settings.dart';
+import 'side.dart';
 import 'audio.dart';
+import 'home_widgets.dart';
 import 'planner.dart';
 import 'wear.dart';
 
@@ -52,7 +54,9 @@ class Inbox {
     await sp.remove(_wear);
     await sp.remove(_native);
     var changed = false;
-    for (final e in items) changed = apply(e['a'] as String? ?? '', e['p'] as String? ?? '', DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? 0)) || changed;
+    for (final e in items) {
+      changed = apply(e['a'] as String? ?? '', e['p'] as String? ?? '', DateTime.fromMillisecondsSinceEpoch((e['t'] as num?)?.toInt() ?? 0)) || changed;
+    }
     return changed;
   }
 
@@ -64,6 +68,12 @@ class Inbox {
       final p = payload.contains(':') ? payload.split(':').last : payload;
       if (p.isEmpty || (s.prayedToday[p] ?? false)) return false;
       s.markPrayed(p, true);
+      return true;
+    }
+    if (action == 'unprayed') {
+      // tapped again on the «صلّيت؟» widget
+      if (!(s.prayedToday[payload] ?? false)) return false;
+      s.markPrayed(payload, false);
       return true;
     }
     if (action.startsWith('read_')) {
@@ -138,14 +148,15 @@ class Notify {
 
   /// What AdhanService plays: a bundled raw sound or a file the user added.
   static String soundFor(String voice) {
+    if (voice.startsWith('tts:')) return voice;
     for (final v in Settings.I.customVoices) {
       if (v.id == voice) return 'file:${v.path}';
     }
     return 'raw:${voices.any((v) => v.id == voice) ? voice : 'adhan_alafasy'}';
   }
 
-  static Map<String, dynamic> adhanItem(DateTime when, String prayer, String title, String body, String voice) =>
-      {'t': when.millisecondsSinceEpoch, 'prayer': prayer, 'title': title, 'body': body, 'sound': soundFor(voice)};
+  static Map<String, dynamic> adhanItem(DateTime when, String prayer, String title, String body, String voice, {bool challenge = false}) =>
+      {'t': when.millisecondsSinceEpoch, 'prayer': prayer, 'title': title, 'body': body, 'sound': soundFor(voice), if (challenge) 'challenge': true};
 
   static List<Map<String, dynamic>> _adhans = [];
 
@@ -169,23 +180,35 @@ class Notify {
 
   static Future<void> _at(int id, DateTime when, String title, String body, AndroidNotificationDetails d, String payload, {bool alarm = false}) async {
     if (!when.isAfter(DateTime.now())) return;
-    await plugin.zonedSchedule(
-      id: id,
-      scheduledDate: tz.TZDateTime.from(when, tz.local),
-      notificationDetails: NotificationDetails(android: d),
-      androidScheduleMode: alarm ? AndroidScheduleMode.alarmClock : AndroidScheduleMode.exactAllowWhileIdle,
-      title: title,
-      body: body,
-      payload: payload,
-    );
+    Future<void> go(AndroidScheduleMode mode) => plugin.zonedSchedule(
+          id: id,
+          scheduledDate: tz.TZDateTime.from(when, tz.local),
+          notificationDetails: NotificationDetails(android: d),
+          androidScheduleMode: mode,
+          title: title,
+          body: body,
+          payload: payload,
+        );
+    // A refused exact alarm (Android 14+ without «Alarms & reminders») used to throw here and stop
+    // rescheduleAll() before the adhan plan reached the native player, so a newly chosen muezzin
+    // never took effect and the old voice kept playing. Fall back to an inexact alarm instead.
+    try {
+      await go(alarm ? AndroidScheduleMode.alarmClock : AndroidScheduleMode.exactAllowWhileIdle);
+    } catch (_) {
+      try {
+        await go(AndroidScheduleMode.inexactAllowWhileIdle);
+      } catch (_) {}
+    }
   }
 
   /// Rebuild the next 4 days of alarms from the current settings. Called on launch and after any settings change.
   static Future<void> rescheduleAll() async {
     final s = Settings.I;
     // only the scheduled ones: an adhan that is ringing right now keeps ringing
-    await plugin.cancelAllPendingNotifications();
-    if (!s.ongoingNext) await plugin.cancel(id: 60);
+    try {
+      await plugin.cancelAllPendingNotifications();
+      if (!s.ongoingNext) await plugin.cancel(id: 60);
+    } catch (_) {}
     final now = DateTime.now();
     _adhans = [];
     final mute = s.muteUntilTime;
@@ -200,9 +223,9 @@ class Notify {
         final name = prayerLabel(p, day);
         final silenced = mute != null && when.isBefore(mute);
         if (a.mode >= 2 && !silenced) {
-          final voice = a.mode == 2 ? 'adhan_short' : (p == Prayer.fajr ? s.fajrVoice : s.adhanVoice);
+          final voice = a.mode == 2 ? (s.shortSpoken ? 'tts:حان الآن موعد أذان $name' : 'adhan_short') : (a.voice ?? (p == Prayer.fajr ? s.fajrVoice : s.adhanVoice));
           // the adhan itself plays from the native AdhanService (floating notification, own volume)
-          _adhans.add(adhanItem(when, p.name, 'حان الآن موعد أذان $name', fmtTime(when), voice));
+          _adhans.add({...adhanItem(when, p.name, 'حان الآن موعد أذان $name', fmtTime(when), voice, challenge: p == Prayer.fajr && s.fajrChallenge && a.mode == 3), if (a.volume != null) 'volume': a.volume});
           id++;
         } else if (a.mode == 1 || (a.mode >= 2 && silenced)) {
           await _at(id++, when, 'حان الآن موعد $name', fmtTime(when), _tone, 'prayer:${p.name}', alarm: true);
@@ -222,11 +245,37 @@ class Notify {
       }
     }
     // every other reminder comes from the planner: caps, quiet hours, no duplicates
-    var pid = 2000;
-    for (final p in Planner.plan(now: now, wird: await _wird())) {
-      await _at(pid++, p.when, p.title, p.body, _ping(p), p.payload);
+    // «قبل خروج الوقت» and «الشروق»: today's unprayed prayers and the next days
+    var eid = 3000;
+    for (var d = 0; d < 4; d++) {
+      final day = DateTime(now.year, now.month, now.day).add(Duration(days: d));
+      final t = PrayerEngine.forDate(day).times;
+      if (s.sunriseAlert) await _at(eid, t[Prayer.sunrise]!, 'الشروق دلوقتي', 'خلص وقت الفجر', _soft, 'prayer:sunrise');
+      eid++;
+      if (!s.endReminder) continue;
+      final ends = {
+        Prayer.fajr: t[Prayer.sunrise]!,
+        Prayer.dhuhr: t[Prayer.asr]!,
+        Prayer.asr: t[Prayer.maghrib]!,
+        Prayer.maghrib: t[Prayer.isha]!,
+        Prayer.isha: PrayerEngine.night(day).$1,
+      };
+      for (final e in ends.entries) {
+        final prayed = d == 0 && (s.prayedToday[e.key.name] ?? false);
+        if (!prayed) await _at(eid, e.value.subtract(const Duration(minutes: 15)), 'باقي ربع ساعة على خروج وقت ${prayerLabel(e.key, day)}', 'لو لسه ما صلّيتش، الحق صلّيها', _soft, 'prayer:${e.key.name}');
+        eid++;
+      }
     }
+    // the adhan plan (with the chosen voice) goes to the native player before anything else can fail
     await AdhanNative.schedule(_adhans);
+    var pid = 2000;
+    try {
+      for (final p in Planner.plan(now: now, wird: await _wird())) {
+        await _at(pid++, p.when, p.title, p.body, _ping(p), p.payload);
+      }
+    } catch (_) {}
+    await AdhanNative.quiet();
+    await Side.sync(); // the side cards follow today's times and what was already read
     await _nextPrayerSurfaces();
     await Wear.sync();
   }
@@ -266,6 +315,7 @@ class Notify {
     final list = upcoming(15); // persistent-notification chain (ids 60-75)
     final json = '[${upcoming(45).map((e) => '{"n":"${prayerLabel(e.$1, e.$2)}","t":${e.$2.millisecondsSinceEpoch},"s":"${fmtTime(e.$2)}"}').join(',')}]';
     await NativeFiles.updateWidget(json);
+    await HomeWidgets.push();
     if (!Settings.I.ongoingNext || list.isEmpty) return;
     AndroidNotificationDetails d(DateTime target, Duration life) => AndroidNotificationDetails(
           'next_prayer',
@@ -337,7 +387,7 @@ class Notify {
         final p = Ping(PingKind.kahf, now, 'سورة الكهف', 'الجمعة · اقرأ سورة الكهف قبل الصلاة', big: '«من قرأ سورة الكهف في يوم الجمعة أضاء له من النور ما بين الجمعتين»\nرواه الحاكم والبيهقي، وصحّحه الألباني', payload: 'quran:18');
         return show(35, p.title, p.body, _ping(p), p.payload);
       case 'wird':
-        final p = Ping(PingKind.wird, now, 'وِردك من الختمة', 'فاضل ٥ صفحات النهارده', payload: 'khatma');
+        final p = Ping(PingKind.wird, now, 'وِردك من الختمة', 'فاضل 5 صفحات النهارده', payload: 'khatma');
         return show(36, p.title, p.body, _ping(p), p.payload);
       case 'occasion':
         final p = Ping(PingKind.occasion, now, 'بكرة يوم عرفة', 'صيامه يكفّر سنة فاتت وسنة جاية', big: '«صيام يوم عرفة أحتسب على الله أن يكفّر السنة التي قبله والسنة التي بعده»\nرواه مسلم', payload: 'occasion');
@@ -359,11 +409,36 @@ class AdhanNative {
         'volume': Settings.I.adhanVolume,
         'loud': Settings.I.adhanLoud,
         'vibrate': Settings.I.vibrate,
+        'volStop': Settings.I.stopByVolume,
+        'flipStop': Settings.I.stopByFlip,
+        'shakeStop': Settings.I.stopByShake,
       };
 
   static Future<void> schedule(List<Map<String, dynamic>> items) async {
     try {
       await _ch.invokeMethod('schedule', {'json': jsonEncode(_config(items))});
+    } catch (_) {}
+  }
+
+  /// «صامت وقت الصلاة»: the windows when the phone should be quiet (QuietReceiver in PrayerQuiet.kt).
+  static Future<void> quiet() async {
+    final s = Settings.I;
+    final now = DateTime.now();
+    final items = <Map<String, dynamic>>[];
+    if (s.prayerQuiet) {
+      for (var d = 0; d < 8; d++) {
+        final day = DateTime(now.year, now.month, now.day).add(Duration(days: d));
+        final t = PrayerEngine.forDate(day).times;
+        for (final p in [Prayer.fajr, Prayer.dhuhr, Prayer.asr, Prayer.maghrib, Prayer.isha]) {
+          final start = t[p]!.add(Duration(minutes: s.quietAfter));
+          final len = p == Prayer.dhuhr && isFriday(day) ? s.quietJumuah : s.quietFor;
+          final end = start.add(Duration(minutes: len));
+          if (end.isAfter(now)) items.add({'s': start.millisecondsSinceEpoch, 'e': end.millisecondsSinceEpoch, 'p': p.name, 'n': prayerLabel(p, day)});
+        }
+      }
+    }
+    try {
+      await _ch.invokeMethod('quiet', {'json': jsonEncode({'on': s.prayerQuiet, 'vibrate': s.quietVibrate, 'items': items})});
     } catch (_) {}
   }
 
@@ -383,6 +458,21 @@ class AdhanNative {
   static Future<void> stop() async {
     try {
       await _ch.invokeMethod('stop');
+    } catch (_) {}
+  }
+
+  static Future<bool> playing() async {
+    try {
+      return await _ch.invokeMethod<bool>('playing') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The adhan screen closed: stop showing over the lock screen (and, [away], go back behind it).
+  static Future<void> release({bool away = false, bool ifLocked = false}) async {
+    try {
+      await _ch.invokeMethod('release', {'away': away, 'ifLocked': ifLocked});
     } catch (_) {}
   }
 

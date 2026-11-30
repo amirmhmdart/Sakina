@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,7 +6,9 @@ import '../data/prayer.dart';
 import '../data/quran.dart';
 import '../data/settings.dart';
 import '../theme.dart';
+import '../widgets/backdrop.dart';
 import '../widgets/ico.dart';
+import '../widgets/quran_text.dart';
 import '../widgets/living_bg.dart';
 import 'about.dart';
 import 'adhan_voices.dart';
@@ -15,6 +18,8 @@ import 'home.dart';
 import 'profile.dart';
 import 'quran_screens.dart';
 import 'settings_screen.dart';
+import 'whats_new.dart';
+import '../services/updates.dart' show kPlayStore;
 
 class MoreTab extends StatefulWidget {
   const MoreTab({super.key});
@@ -70,6 +75,8 @@ class _MoreTabState extends State<MoreTab> {
         ('bell', 'الأذان', 'والإقامة والتذكير', () => push(const AlertsSettings())),
         ('sliders', 'الحساب', 'الطريقة والتعديل', () => push(const CalcSettings())),
         ('pin', 'الموقع', s.city, () => push(const LocationSettings())),
+        ('star', 'التخصيص', 'الشكل والإضافات', () => push(const CustomizeSettings())),
+        if (!kPlayStore) ('download', 'التحديثات', 'دوّر على نسخة جديدة وحدّث من هنا', () => checkUpdatesNow(context)),
         ('info', 'عن سكينة', 'المطوّر والتواصل', () => push(const AboutScreen())),
       ]),
     ];
@@ -90,7 +97,6 @@ class _MoreTabState extends State<MoreTab> {
         );
     return TabPage(
       image: 'assets/bg/isha.jpg',
-      sheetTop: 140,
       sheet: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('المزيد', style: SK.t(26, w: FontWeight.w300)),
         const SizedBox(height: 14),
@@ -103,7 +109,7 @@ class _MoreTabState extends State<MoreTab> {
               radius: 24,
               padding: const EdgeInsets.all(16),
               child: Row(children: [
-                const Ico('book', size: 24, color: SK.lilacSoft),
+                Ico('book', size: 24, color: SK.lilacSoft),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -111,7 +117,7 @@ class _MoreTabState extends State<MoreTab> {
                     Text('بتمشي لوحدها مع قرايتك، ووردك كل يوم جاهز', style: SK.t(12, c: SK.lilacSoft)),
                   ]),
                 ),
-                const Ico('fwd', size: 18, color: SK.lilacSoft),
+                Ico('fwd', size: 18, color: SK.lilacSoft),
               ]),
             ),
           ),
@@ -207,7 +213,7 @@ class _SavedAyatScreenState extends State<SavedAyatScreen> {
               ? Padding(
                   padding: const EdgeInsets.symmetric(vertical: 30),
                   child: Column(children: [
-                    const Ico('bookmark', size: 30, color: SK.lilac),
+                    Ico('bookmark', size: 30, color: SK.lilac),
                     const SizedBox(height: 12),
                     Text('لسه مفيش آيات محفوظة', style: SK.t(16)),
                     const SizedBox(height: 4),
@@ -241,7 +247,7 @@ class _SavedAyatScreenState extends State<SavedAyatScreen> {
                                   icon: const Ico('close', size: 16, color: SK.text3),
                                 ),
                               ]),
-                              Text(su.ayat[p[1] - 1], maxLines: 3, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, style: SK.q(21, h: 1.9)),
+                              QuranAyah(su.n, p[1], fallback: su.ayat[p[1] - 1], maxLines: 3, size: 21),
                             ]),
                           ),
                         ),
@@ -266,8 +272,9 @@ class FeaturePage extends StatelessWidget {
       body: Stack(children: [
         Positioned.fill(child: LivingBackground(image: image, scroll: sc, orbAt: top + 80)),
         CustomScrollView(controller: sc, physics: const BouncingScrollPhysics(), slivers: [
-          SliverToBoxAdapter(child: SizedBox(height: top + 130)),
-          SliverToBoxAdapter(child: Sheet(padding: const EdgeInsets.fromLTRB(16, 10, 16, 60), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, style: SK.t(24, w: FontWeight.w300)), const SizedBox(height: 12), child]))),
+          SliverToBoxAdapter(child: SizedBox(height: math.max(top + 64, Backdrop.horizonY(MediaQuery.sizeOf(context))))),
+          // the same as the main pages: content floats on the painting from the one fixed line
+          SliverToBoxAdapter(child: Sheet(skyEdge: true, padding: const EdgeInsets.fromLTRB(16, 10, 16, 60), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, style: SK.t(26, w: FontWeight.w300)), const SizedBox(height: 12), child]))),
           SliverFillRemaining(hasScrollBody: false, child: Container(color: const Color(0x99160C24))),
         ]),
         Positioned(top: top + 10, right: 16, child: HeaderChip(onTap: () => Navigator.pop(context), child: const Ico('back', size: 18))),
@@ -321,7 +328,7 @@ class _QadaScreenState extends State<QadaScreen> {
                   const Spacer(),
                   IconButton(onPressed: () => set(i, -1), icon: const Ico('minus', size: 18)),
                   SizedBox(width: 40, child: Text('${q[i]}', textAlign: TextAlign.center, style: SK.t(17))),
-                  IconButton(onPressed: () => set(i, 1), icon: const Ico('plus', size: 18, color: SK.lilac)),
+                  IconButton(onPressed: () => set(i, 1), icon: Ico('plus', size: 18, color: SK.lilac)),
                 ]),
               ),
           ]),

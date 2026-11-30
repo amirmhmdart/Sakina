@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,8 +17,8 @@ android {
         applicationId = "app.sakina.app"
         minSdk = 30 // Wear OS 3: Galaxy Watch4 and newer, Pixel Watch, every current Wear OS watch
         targetSdk = 34
-        versionCode = 100011 // phone 0.9.2+11, offset so Play can hold both
-        versionName = "0.9.2"
+        versionCode = 100016 // phone 1.0.0+16, offset so Play can hold both
+        versionName = "1.0.0"
     }
 
     lint {
@@ -32,12 +34,29 @@ android {
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
+        }
+    }
+    // -Pplay: sign with Google Play's upload key (keys/key.properties) for the Play bundle
+    val playProps = Properties().apply {
+        val f = rootProject.file("../keys/key.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    val forPlay = project.hasProperty("play") && playProps.getProperty("storeFile") != null
+    if (forPlay) {
+        signingConfigs.create("upload") {
+            storeFile = rootProject.file(playProps.getProperty("storeFile"))
+            storePassword = playProps.getProperty("storePassword")
+            keyAlias = playProps.getProperty("keyAlias")
+            keyPassword = playProps.getProperty("keyPassword")
         }
     }
     buildTypes {
         release {
-            signingConfig = if (sharedKey.exists()) signingConfigs.getByName("sakina") else signingConfigs.getByName("debug")
+            signingConfig = if (forPlay) signingConfigs.getByName("upload") else if (sharedKey.exists()) signingConfigs.getByName("sakina") else signingConfigs.getByName("debug")
             // R8 shrinks the watch app (Compose + fonts) to a few MB
             isMinifyEnabled = true
             isShrinkResources = true

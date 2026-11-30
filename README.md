@@ -7,13 +7,13 @@
 **الصلاة والقرآن والأذكار، من غير دوشة.**
 أبلكيشن هادي لكل يوم على أندرويد، وعلى ساعتك كمان. مجاني، من غير إعلانات، ومن غير تتبّع.
 
-> **نسخة ⁦0.9.3 beta⁩**: متاحة دلوقتي للتجربة والاقتراحات. قريبًا على Google Play.
+> **نسخة ⁦1.0.3⁩**: متاحة دلوقتي. قريبًا على Google Play. اللي مسطّب نسخة قديمة هيوصله التحديث جوه الأبلكيشن.
 > [نزّل آخر نسخة من صفحة الـ Releases](https://github.com/amirmhmdart/Sakina/releases)
 
 ## فيه إيه
 
-- **سما واحدة حيّة**: خلفية التطبيق سما بتتغيّر مع وقت اليوم في مدينتك، من الفجر للشروق للضهر للمغرب، وبالليل سما بنفسجي فيها هلال ونجوم وسحب خفيفة وشهاب معدّي كل شوية. والتابات كلها ثابتة بالبيكسل.
-- **المصحف مظبوط من الجنبين** زي المصحف المطبوع.
+- **20 لوحة مرسومة للسما** في 4 عائلات (الفجر، النهار، المغرب، الليل) بتمشي مع وقتك، وألوان الأبلكيشن بتمشي معاها، وزجاج هادي في كل حتة. أو «سمايا»: تختار لوحة لكل صفحة.
+- **بخط مصحف المدينة المطبوع** (خطوط مجمع الملك فهد لكل صفحة): السورة كلها لتحت والسور القصيرة ورا بعض، أو صفحات 15 سطر زي المصحف الورقي، والسطر مظبوط من الجنبين.
 - **10 ويدجتس للشاشة الرئيسية**: الصلاة الجاية، الخمس صلوات، رحلة الشمس، اليوم، التقويم الهجري، سطر شفاف، ذكر الوقت، السبحة، وِردك، وصلّيت؟.
 - **صامت وقت الصلاة** (اختياري): الموبايل بيبقى صامت أو هزاز لوحده بعد كل أذان، وبيرجع زي ما كان لما الصلاة تخلص.
 - **مواقيت صلاة مظبوطة بالدقيقة**: بتتحسب على الموبايل نفسه من غير نت، ومظبوطة على مواقيت المصلّي (الفجر 20°، العشاء 17.5°). وفيه طرق حساب لكل البلاد وتعديل لكل صلاة لو حبيت.
@@ -80,7 +80,7 @@
 ```bash
 adb pair <IP>:<pairing-port> <code>
 adb connect <IP>:<port>
-adb install Sakina-0.9.2-beta-watch.apk
+adb install Sakina-0.9.3-beta-watch.apk
 ```
 
 <div dir="rtl">
@@ -92,8 +92,8 @@ adb install Sakina-0.9.2-beta-watch.apk
 ## الحقوق والمصادر
 
 - **نص القرآن**: الرسم العثماني، مرخّص [CC BY-SA 4.0](assets/quran/LICENSE.txt).
-- **خطوط القرآن والأذكار** (KFGQPC Uthmanic Hafs وUthman Taha Naskh): من مجمع الملك فهد لطباعة المصحف الشريف. **طلب إذن الاستخدام لسه مستنّي الرد**، ولو الإذن مجاش هنغيّر الخطوط قبل النشر على Google Play. الخطوط دي **مش موجودة في الكود المنشور هنا**، وموجودة بس جوه الأبلكيشن.
-- **ملفات الأذان الصوتية**: تسجيلات لمؤذنين معروفين متجمّعة من مواقع عامة، **للاستخدام الشخصي بس**، ومش مرخّصة لإعادة التوزيع التجاري. هنراجعها قبل النشر الرسمي. ومش موجودة في الكود المنشور هنا.
+- **خطوط القرآن والأذكار** (KFGQPC Uthmanic Hafs وUthman Taha Naskh): من مجمع الملك فهد لطباعة المصحف الشريف. **طلب إذن الاستخدام لسه مستنّي الرد**، ولو الإذن مجاش هنغيّر الخطوط قبل النشر على Google Play.
+- **ملفات الأذان الصوتية**: تسجيلات لمؤذنين معروفين متجمّعة من مواقع عامة، **للاستخدام الشخصي بس**، ومش مرخّصة لإعادة التوزيع التجاري. هنراجعها قبل النشر الرسمي.
 - **التلاوات**: mp3quran.net وeveryayah.com. **التفسير والترجمة**: alquran.cloud.
 - **الأذكار**: حصن المسلم (hisnmuslim.com)، وكل ذكر مكتوب جنبه مصدره.
 - **حساب المواقيت**: مكتبة `adhan` على الموبايل و`adhan2` على الساعة.
@@ -110,7 +110,7 @@ adb install Sakina-0.9.2-beta-watch.apk
 
 ## English
 
-**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 0.9.3 beta**, open for testing and feedback. Google Play is coming soon.
+**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 1.0.3.** Google Play is coming soon.
 
 ### Features
 
@@ -133,7 +133,7 @@ adb install Sakina-0.9.2-beta-watch.apk
 ### Install
 
 - **Phone**: download `Sakina-…-phone.apk` from [Releases](https://github.com/amirmhmdart/Sakina/releases) and open it. Updates install over the previous version and keep your data.
-- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-0.9.2-beta-watch.apk`.
+- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-0.9.3-beta-watch.apk`.
 
 ### Build
 
@@ -148,7 +148,6 @@ Not in this repository, by design:
 
 - `android/app/google-services.json`: create your own Firebase project (Android app `app.sakina.app`, Google sign-in enabled) and put its config here. Without it the app still runs, but account features stay off.
 - `keys/`: the signing key. Without it, builds are signed with your local debug key.
-- The adhan recordings (`android/app/src/main/res/raw/`) and the KFGQPC fonts (`assets/fonts/UthmanicHafs1Ver18.ttf`, `UthmanTN1-Ver10.otf`, `UthmanTN1B-Ver10.otf`, and `android/wear/src/main/res/font/uthman.otf`), for licensing reasons. See `NOT_INCLUDED.md` in those folders. Add your own files with the same names to build.
 
 Screen previews: `flutter test test/screens_test.dart --update-goldens`. Prayer-time accuracy: `flutter test test/prayer_times_test.dart`.
 
@@ -159,8 +158,8 @@ No ads, no analytics, no trackers. Prayer times are computed on the device and y
 ### Credits and licences
 
 - **Qur'an text**: Uthmani script, [CC BY-SA 4.0](assets/quran/LICENSE.txt).
-- **Qur'an and adhkar fonts** (KFGQPC Uthmanic Hafs, Uthman Taha Naskh): King Fahd Glorious Qur'an Printing Complex. **We have asked for permission and are still waiting for a reply.** If it isn't granted, the fonts will be replaced before the Play Store release. These fonts are **not included in this repository**, only in the app.
-- **Adhan recordings**: well-known muezzins, collected from public sources, **for personal use only** and not licensed for commercial redistribution. They will be reviewed before the official release. They are not included in this repository.
+- **Qur'an and adhkar fonts** (KFGQPC Uthmanic Hafs, Uthman Taha Naskh): King Fahd Glorious Qur'an Printing Complex. **We have asked for permission and are still waiting for a reply.** If it isn't granted, the fonts will be replaced before the Play Store release.
+- **Adhan recordings**: well-known muezzins, collected from public sources, **for personal use only** and not licensed for commercial redistribution. They will be reviewed before the official release.
 - **Recitations**: mp3quran.net, everyayah.com. **Tafsir and translation**: alquran.cloud.
 - **Adhkar**: Hisn al-Muslim (hisnmuslim.com). Every dhikr shows its source.
 - **Prayer-time math**: `adhan` (phone) and `adhan2` (watch).

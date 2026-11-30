@@ -4,24 +4,69 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+import 'live_sky.dart';
+
 /// Full-bleed painting that lives: it tilts with the phone, drifts up as content scrolls,
 /// and its glow brightens as the next adhan approaches ([nearness] 0..1).
 ///
 /// Built for 120 Hz: no full-screen blur, the painting is rasterised once (RepaintBoundary)
 /// and only moved with transforms; tilt and scroll update through notifiers, never setState.
+///
+/// Every screen now shows the one living sky ([LiveSky]); only the welcome flow keeps its
+/// paintings ([painting] true), as the brand's opening.
 class LivingBackground extends StatefulWidget {
-  const LivingBackground({super.key, required this.image, this.scroll, this.nearness = 0.25, this.pulse = 0, this.orbAt = 175});
-  final String image; // asset path
+  const LivingBackground({super.key, required this.image, this.scroll, this.nearness = 0.25, this.pulse = 0, this.orbAt = 175, this.painting = false});
+  final String image; // asset path (paintings only)
   final ScrollController? scroll;
   final double nearness;
   final int pulse; // bump to flash the glow (taps in tasbih/adhkar)
-  final double orbAt; // where the painting's orb should sit, in px from the top
+  final double orbAt; // where the painting's orb should sit, in px from the top (paintings only)
+  final bool painting;
 
   @override
   State<LivingBackground> createState() => _LivingBackgroundState();
 }
 
-class _LivingBackgroundState extends State<LivingBackground> with SingleTickerProviderStateMixin {
+class _LivingBackgroundState extends State<LivingBackground> {
+  ScrollOffset? _offset;
+
+  ScrollOffset? _sync() {
+    if (widget.scroll == null) {
+      _offset?.dispose();
+      _offset = null;
+    } else if (_offset?.controller != widget.scroll) {
+      _offset?.dispose();
+      _offset = ScrollOffset(widget.scroll!);
+    }
+    return _offset;
+  }
+
+  @override
+  void dispose() {
+    _offset?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.painting) return _Painting(image: widget.image, scroll: widget.scroll, nearness: widget.nearness, pulse: widget.pulse, orbAt: widget.orbAt);
+    return LiveSky(scroll: _sync(), nearness: widget.nearness, pulse: widget.pulse);
+  }
+}
+
+class _Painting extends StatefulWidget {
+  const _Painting({required this.image, this.scroll, this.nearness = 0.25, this.pulse = 0, this.orbAt = 175});
+  final String image;
+  final ScrollController? scroll;
+  final double nearness;
+  final int pulse;
+  final double orbAt;
+
+  @override
+  State<_Painting> createState() => _PaintingState();
+}
+
+class _PaintingState extends State<_Painting> with SingleTickerProviderStateMixin {
   StreamSubscription<AccelerometerEvent>? _sub;
   final _tilt = ValueNotifier(Offset.zero);
   final _scroll = ValueNotifier(0.0);
@@ -47,7 +92,7 @@ class _LivingBackgroundState extends State<LivingBackground> with SingleTickerPr
   }
 
   @override
-  void didUpdateWidget(covariant LivingBackground old) {
+  void didUpdateWidget(covariant _Painting old) {
     super.didUpdateWidget(old);
     if (old.scroll != widget.scroll) {
       old.scroll?.removeListener(_onScroll);
@@ -89,7 +134,7 @@ class _LivingBackgroundState extends State<LivingBackground> with SingleTickerPr
           alignment: Alignment.topCenter,
           filterQuality: FilterQuality.high,
           gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF2A1740)),
+          errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF2A1740)),
         ),
       ),
     );
@@ -114,7 +159,7 @@ class _LivingBackgroundState extends State<LivingBackground> with SingleTickerPr
         child: RepaintBoundary(
         child: AnimatedBuilder(
           animation: Listenable.merge([_breath, _tilt, _scroll]),
-          builder: (_, __) {
+          builder: (_, _) {
             final base = 0.45 + 0.45 * widget.nearness;
             final op = (base + 0.15 * _breath.value).clamp(0.0, 1.0);
             final sc = _scroll.value, t = _tilt.value;
@@ -130,7 +175,7 @@ class _LivingBackgroundState extends State<LivingBackground> with SingleTickerPr
                     duration: const Duration(milliseconds: 600),
                     curve: Curves.easeOutCubic,
                     // alpha baked into the gradient (no Opacity layer, so no offscreen pass every frame)
-                    builder: (_, f, __) => SizedBox(
+                    builder: (_, f, _) => SizedBox(
                       width: 300 * k,
                       height: 300 * k,
                       child: DecoratedBox(
@@ -152,7 +197,7 @@ class _LivingBackgroundState extends State<LivingBackground> with SingleTickerPr
       Positioned.fill(
         child: ValueListenableBuilder<double>(
           valueListenable: _scroll,
-          builder: (_, sc, __) => IgnorePointer(child: ColoredBox(color: Color.fromRGBO(18, 10, 28, (sc / 500 * 0.55).clamp(0, 0.55)))),
+          builder: (_, sc, _) => IgnorePointer(child: ColoredBox(color: Color.fromRGBO(18, 10, 28, (sc / 500 * 0.55).clamp(0, 0.55)))),
         ),
       ),
       const Positioned.fill(

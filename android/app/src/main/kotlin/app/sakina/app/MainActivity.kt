@@ -28,11 +28,54 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         pendingRoute = intent?.getStringExtra(Adhan.EXTRA_ROUTE)?.takeIf { it.isNotEmpty() }
         super.onCreate(savedInstanceState)
+        overLock(pendingRoute?.startsWith("adhan:") == true)
+        // debug builds: every widget drawn into the cache, to check them pixel by pixel
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) android.os.Handler(mainLooper).postDelayed({ HomeWidgets.shots(this) }, 6000)
+        preferHighRefreshRate()
+    }
+
+    /**
+     * Over the lock screen (and waking it) only while the adhan screen is up. Before, the whole app
+     * carried these flags, so after an adhan it could sit lit over the lock screen until someone came.
+     */
+    private fun overLock(on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) }
+        else @Suppress("DEPRECATION") {
+            val f = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (on) window.addFlags(f) else window.clearFlags(f)
+        }
+        if (!on) window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** Ask for the screen's fastest mode at the current resolution (90/120 Hz phones), so Flutter isn't held at 60. */
+    private fun preferHighRefreshRate() {
+        try {
+            val d = if (android.os.Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+            d ?: return
+            val cur = d.mode
+            val best = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+            if (best.refreshRate > cur.refreshRate + 1) {
+                window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
+            }
+        } catch (_: Exception) {}
+    }
+
+    /** On the adhan screen (or anywhere in Sakina) a volume key stops a playing adhan, like the notification's «إيقاف». */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if ((keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) && AdhanService.playing && !AdhanService.challengeOn) {
+            val cfg = Adhan.config(this)
+            if (cfg?.optBoolean("volStop", true) != false) {
+                sendBroadcast(Intent(this, AdhanReceiver::class.java).setAction(Adhan.ACTION_STOP))
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getStringExtra(Adhan.EXTRA_ROUTE)?.startsWith("adhan:") == true) overLock(true)
         intent.getStringExtra(Adhan.EXTRA_ROUTE)?.takeIf { it.isNotEmpty() }?.let { adhanCh?.invokeMethod("route", it) }
     }
 
@@ -63,6 +106,16 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "playing" -> result.success(AdhanService.playing)
+                        // the adhan screen is done: hand the phone back to its lock screen and its sleep timer
+                        "release" -> {
+                            val km = getSystemService(android.app.KeyguardManager::class.java)
+                            // ifLocked: only hand back a locked phone (one in use keeps its screen)
+                            if (call.argument<Boolean>("ifLocked") != true || km.isKeyguardLocked) {
+                                overLock(false)
+                                if (call.argument<Boolean>("away") == true && km.isKeyguardLocked) moveTaskToBack(true)
+                            }
+                            result.success(true)
+                        }
                         "preview" -> {
                             startForegroundService(Intent(this, AdhanService::class.java).setAction("preview").putExtra("item", call.argument<String>("json") ?: "{}"))
                             result.success(true)
@@ -72,6 +125,7 @@ class MainActivity : FlutterActivity() {
                             startForegroundService(Intent(this, AdhanService::class.java).setAction(Adhan.ACTION_FIRE).putExtra("item", call.argument<String>("json") ?: "{}"))
                             result.success(true)
                         }
+                        "quiet" -> { PrayerQuiet.schedule(this, call.argument<String>("json") ?: "{}"); result.success(true) }
                         "launchRoute" -> { result.success(pendingRoute); pendingRoute = null }
                         "dndGranted" -> result.success(getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted)
                         "dndAccess" -> {
@@ -85,6 +139,39 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        // «أذكار على جنب الشاشة»: config from Dart, and the «draw over other apps» permission
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/side").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "configure" -> { SideDhikr.configure(this, call.argument<String>("json") ?: "{}"); result.success(true) }
+                "canDraw" -> result.success(SideDhikr.canDraw(this))
+                "ask" -> {
+                    try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+                    result.success(true)
+                }
+                "preview" -> { SideDhikr.configure(this, call.argument<String>("json") ?: "{}"); SideDhikr.show(this); result.success(true) }
+                else -> result.notImplemented()
+            }
+        }
+        // magnetic declination at the owner's place: the compass reads magnetic north, the qibla is from true north
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/geo").setMethodCallHandler { call, result ->
+            if (call.method == "declination") {
+                val lat = call.argument<Double>("lat") ?: 0.0
+                val lng = call.argument<Double>("lng") ?: 0.0
+                result.success(android.hardware.GeomagneticField(lat.toFloat(), lng.toFloat(), 0f, System.currentTimeMillis()).declination.toDouble())
+            } else if (call.method == "place") {
+                // the area's own name in Arabic (المعادي، 15 مايو، مدينة نصر), by the phone's geocoder, off the main thread
+                val lat = call.argument<Double>("lat") ?: 0.0
+                val lng = call.argument<Double>("lng") ?: 0.0
+                Thread {
+                    val name = try {
+                        @Suppress("DEPRECATION")
+                        val a = android.location.Geocoder(this, java.util.Locale("ar")).getFromLocation(lat, lng, 1)?.firstOrNull()
+                        a?.let { listOf(it.subLocality, it.locality, it.subAdminArea, it.adminArea).firstOrNull { n -> !n.isNullOrBlank() } }
+                    } catch (_: Exception) { null }
+                    runOnUiThread { result.success(name) }
+                }.start()
+            } else result.notImplemented()
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/files").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -96,6 +183,13 @@ class MainActivity : FlutterActivity() {
                             grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         result.success(uri.toString())
+                    }
+                    // in-app update: hand the downloaded APK to Android's installer
+                    "installApk" -> {
+                        val f = File(call.argument<String>("path")!!)
+                        val uri = FileProvider.getUriForFile(this, "$packageName.sounds", f)
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
                     }
                     // copy a bundled raw sound to a cache file so the in-app player can preview it
                     "rawFile" -> {
@@ -121,6 +215,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "widget" -> {
                         SakinaWidget.save(this, call.argument<String>("data") ?: "[]")
+                        result.success(true)
+                    }
+                    "widgets" -> {
+                        HomeWidgets.save(this, call.argument<String>("data") ?: "{}")
                         result.success(true)
                     }
                     // vendor auto-start screens (Xiaomi, Oppo, Vivo, Huawei); falls back to app settings

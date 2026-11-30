@@ -1,15 +1,19 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/services.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:share_plus/share_plus.dart';
 
 import '../data/adhkar.dart';
 import '../data/prayer.dart';
+import '../data/quran.dart' show arabicDigits, Quran, Surah;
+import '../widgets/quran_text.dart';
 import '../data/settings.dart';
 import '../services/notify.dart';
+import '../widgets/sky_scenes.dart';
+import '../widgets/live_sky.dart';
 import '../theme.dart';
 import '../widgets/ico.dart';
 import 'features.dart';
@@ -31,11 +35,15 @@ class _TodayTabState extends State<TodayTab> {
   DateTime now = DateTime.now();
   int dayOffset = 0; // browse other days with the arrows
   bool remindersOk = true;
+  bool notesOff = false; // the phone blocks Sakina's notifications (new installs on Android 13+)
+  static bool _asked = false; // asked once per launch, by itself
+  late final _life = AppLifecycleListener(onResume: _checkReminders); // back from the phone's settings
 
   @override
   void initState() {
     super.initState();
     _checkReminders();
+    _life;
     // the page itself only rebuilds once a minute; the seconds tick inside [_Countdown]
     timer = Timer.periodic(const Duration(seconds: 20), (_) {
       final n = DateTime.now();
@@ -45,6 +53,7 @@ class _TodayTabState extends State<TodayTab> {
 
   @override
   void dispose() {
+    _life.dispose();
     timer?.cancel();
     super.dispose();
   }
@@ -52,13 +61,32 @@ class _TodayTabState extends State<TodayTab> {
   /// Like WeMuslim's "fix problems for prayer reminder": warn when Android may delay the adhan.
   Future<void> _checkReminders() async {
     try {
-      final ok = await Notify.batteryOk() && await Notify.exactOk();
-      if (mounted) setState(() => remindersOk = ok);
+      var notes = await Notify.notificationsOk();
+      // a fresh install starts with notifications blocked: ask by itself (once), no hunting in settings
+      if (!notes && !_asked) {
+        _asked = true;
+        await Future.delayed(const Duration(milliseconds: 1200));
+        notes = await Notify.requestNotifications();
+      }
+      final ok = notes && await Notify.batteryOk() && await Notify.exactOk();
+      if (mounted) {
+        setState(() {
+          notesOff = !notes;
+          remindersOk = ok;
+        });
+      }
     } catch (_) {}
   }
 
+  /// One tap fixes what it can, in order: notifications, exact time, battery.
   Future<void> _fixReminders() async {
-    await Notify.requestBattery();
+    if (!await Notify.notificationsOk() && !await Notify.requestNotifications()) {
+      await openAppSettings(); // refused before: Android only lets the switch be flipped there
+      await _checkReminders();
+      return;
+    }
+    if (!await Notify.exactOk()) await Notify.requestExactAlarms();
+    if (!await Notify.batteryOk()) await Notify.requestBattery();
     await _checkReminders();
     if (!remindersOk && mounted) _push(const AlertsSettings());
   }
@@ -84,11 +112,10 @@ class _TodayTabState extends State<TodayTab> {
     return TabPage(
       image: 'assets/bg/${next.name}.jpg',
       nearness: nearness,
-      sheetTop: 190,
       header: Row(children: [
         GestureDetector(
           onTap: () => _push(const ProfileScreen()),
-          child: Glass(radius: 999, tint: const Color(0x5C120A1C), border: const Color(0x29FFFFFF), padding: const EdgeInsets.all(8), child: const Ico('user', size: 18, color: SK.lilacSoft)),
+          child: Glass(radius: 999, tint: const Color(0x5C120A1C), border: const Color(0x29FFFFFF), padding: const EdgeInsets.all(8), child: Ico('user', size: 18, color: SK.lilacSoft)),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -96,10 +123,34 @@ class _TodayTabState extends State<TodayTab> {
             alignment: AlignmentDirectional.centerStart,
             child: HeaderChip(
               onTap: () => _push(const LocationSettings()),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [const Ico('pin', size: 15, color: SK.lilac), const SizedBox(width: 6), Flexible(child: Text(s.city, overflow: TextOverflow.ellipsis, style: SK.t(13, w: FontWeight.w500)))]),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [Ico('pin', size: 15, color: SK.lilac), const SizedBox(width: 6), Flexible(child: Text(s.city, overflow: TextOverflow.ellipsis, style: SK.t(13, w: FontWeight.w500)))]),
             ),
           ),
         ),
+        // «السما»: tap for the next scene, hold to choose from all of them
+        GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Sky.next();
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              duration: const Duration(seconds: 3),
+              persist: false, // it has an action, which would otherwise keep it up until tapped
+              backgroundColor: SK.plum,
+              content: Text('السما: ${SkyScene.choiceName()}', style: SK.t(13)),
+              action: SnackBarAction(label: 'كل الأشكال', textColor: SK.candle, onPressed: () => _push(const CustomizeSettings())),
+            ));
+          },
+          onLongPress: () => _push(const CustomizeSettings()),
+          child: Glass(
+            radius: 999,
+            tint: const Color(0x5C120A1C),
+            border: const Color(0x29FFFFFF),
+            padding: const EdgeInsets.all(8),
+            child: Ico('wand', size: 18, color: SK.lilacSoft),
+          ),
+        ),
+        const SizedBox(width: 8),
         GestureDetector(
           onTap: () => showMuteSheet(context).then((_) => setState(() {})),
           child: Glass(
@@ -122,6 +173,7 @@ class _TodayTabState extends State<TodayTab> {
           LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Text('الأذان ${fmtTime(at)}', style: SK.t(12.5, c: SK.lilacSoft))),
         ]),
         _Countdown(at: at),
+        _Since(now: now),
         if (s.muted)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -141,8 +193,8 @@ class _TodayTabState extends State<TodayTab> {
               child: Row(children: [
                 const Ico('alarm', size: 18, color: SK.candle),
                 const SizedBox(width: 10),
-                Expanded(child: Text('الأذان ممكن يتأخر على موبايلك', style: SK.t(13.5, c: SK.pearl))),
-                Text('ظبّطها', style: SK.t(13, w: FontWeight.w600, c: SK.candle)),
+                Expanded(child: Text(notesOff ? 'الإشعارات مقفولة، فالأذان مش هيوصلك' : 'الأذان ممكن يتأخر على موبايلك', style: SK.t(13.5, c: SK.pearl))),
+                Text(notesOff ? 'شغّلها' : 'ظبّطها', style: SK.t(13, w: FontWeight.w600, c: SK.candle)),
               ]),
             ),
           ),
@@ -180,7 +232,7 @@ class _TodayTabState extends State<TodayTab> {
           const SizedBox(width: 8),
           GestureDetector(
             onTap: () => _share(day),
-            child: Glass(radius: 999, padding: const EdgeInsets.all(10), child: const Ico('share', size: 16, color: SK.lilacSoft)),
+            child: Glass(radius: 999, padding: const EdgeInsets.all(10), child: Ico('share', size: 16, color: SK.lilacSoft)),
           ),
         ]),
         if (nextOccasion(now, s.hijriAdjust) case final o?) ...[
@@ -196,6 +248,7 @@ class _TodayTabState extends State<TodayTab> {
           padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
           child: GridView.count(
             crossAxisCount: 4,
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             childAspectRatio: 0.86,
@@ -212,16 +265,7 @@ class _TodayTabState extends State<TodayTab> {
           ),
         ),
         const SizedBox(height: 14),
-        Glass(
-          radius: 24,
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('آية اليوم', style: SK.t(12, c: SK.lilac)),
-            const SizedBox(height: 6),
-            const Center(child: Text('أَلَا بِذِكۡرِ ٱللَّهِ تَطۡمَئِنُّ ٱلۡقُلُوبُ', style: TextStyle(fontFamily: SK.quran, fontSize: 24, height: 2, color: SK.pearl))),
-            Text('سورة الرعد · 28', style: SK.t(12, c: SK.text3)),
-          ]),
-        ),
+        const _AyahOfDay(),
       ]),
     );
   }
@@ -273,8 +317,16 @@ class _TodayTabState extends State<TodayTab> {
           Notify.rescheduleAll();
           setState(() {});
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(milliseconds: 1400), backgroundColor: SK.plum, content: Text('${prayerLabel(p, day.date)}: ${tips[alert.mode]}', style: SK.t(13))));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            duration: const Duration(seconds: 3),
+            persist: false,
+            backgroundColor: SK.plum,
+            content: Text('${prayerLabel(p, day.date)}: ${tips[alert.mode]}', style: SK.t(13)),
+            // the «remind me before the adhan» setting people kept asking for, one tap away
+            action: SnackBarAction(label: 'تنبيه قبل الأذان', textColor: SK.candle, onPressed: () => _push(const AlertsSettings())),
+          ));
         },
+        onLongPress: () => _push(const AlertsSettings()),
         child: Padding(
           padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
           child: Opacity(opacity: mode == 2 ? 0.6 : 1, child: Ico(icons[mode], size: 16, color: mode == 0 ? SK.text3 : (isNext ? SK.candle : SK.lilac))),
@@ -427,7 +479,7 @@ Future<void> showMuteSheet(BuildContext context) {
       return Sheet(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Center(child: Ico('bellOff', size: 30, color: SK.lilac)),
+          Center(child: Ico('bellOff', size: 30, color: SK.lilac)),
           const SizedBox(height: 8),
           Text('سكون', textAlign: TextAlign.center, style: SK.t(24, w: FontWeight.w300)),
           Text('اكتم صوت الأذان للمدة اللي تختارها. هيوصلك تنبيه هادي بدل الأذان.', textAlign: TextAlign.center, style: SK.t(13, c: SK.text2, h: 1.6)),
@@ -491,6 +543,102 @@ class OccasionChip extends StatelessWidget {
         Expanded(child: Text(label, style: SK.t(14))),
         const Ico('moon', size: 16, color: SK.candle),
       ]),
+    );
+  }
+}
+
+
+/// Under the countdown: «أذّن العصر من 5 دقايق» for the first half hour after an adhan, and between
+/// Fajr and sunrise how long is left before the sun rises (when Fajr's time ends).
+class _Since extends StatelessWidget {
+  const _Since({required this.now});
+  final DateTime now;
+  @override
+  Widget build(BuildContext context) {
+    final t = PrayerEngine.forDate(now).times;
+    final cur = PrayerEngine.current(now);
+    final chips = <String>[];
+    if (cur != null) {
+      final m = now.difference(t[cur]!).inMinutes;
+      if (m >= 0 && m < 30) chips.add(m == 0 ? 'أذّن ${prayerLabel(cur, now)} دلوقتي' : 'أذّن ${prayerLabel(cur, now)} من ${arabicDigits(m)} ${m <= 10 ? 'دقايق' : 'دقيقة'}');
+    }
+    final sunrise = t[Prayer.sunrise]!;
+    if (now.isAfter(t[Prayer.fajr]!) && now.isBefore(sunrise)) {
+      final l = sunrise.difference(now);
+      chips.add('الشروق ${fmtTime(sunrise)} · باقي ${l.inHours > 0 ? '${arabicDigits(l.inHours)} س و' : ''}${arabicDigits(l.inMinutes % 60)} د على خروج وقت الفجر');
+    }
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final c in chips)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: SK.candle.withValues(alpha: 0.10), border: Border.all(color: SK.candle.withValues(alpha: 0.35))),
+            child: Text(c, style: SK.t(12, c: SK.candle)),
+          ),
+      ]),
+    );
+  }
+}
+
+/// «آية اليوم»: a short ayah for the day (the same all day); a tap brings another, a long press opens
+/// it in the mushaf. Complete ayat only, chosen for calm and hope.
+class _AyahOfDay extends StatefulWidget {
+  const _AyahOfDay();
+  @override
+  State<_AyahOfDay> createState() => _AyahOfDayState();
+}
+
+class _AyahOfDayState extends State<_AyahOfDay> {
+  static const picks = [
+    (13, 28), (94, 5), (94, 6), (2, 152), (93, 5), (93, 3), (3, 139), (2, 153), (2, 45), (14, 7), (20, 25),
+    (33, 41), (55, 13), (3, 8), (2, 201), (29, 69), (65, 3), (40, 60), (39, 53), (25, 74), (20, 46), (2, 186),
+  ];
+  late int i = DateTime.now().difference(DateTime(DateTime.now().year)).inDays % picks.length;
+  List<Surah>? all;
+
+  @override
+  void initState() {
+    super.initState();
+    Quran.load().then((v) => mounted ? setState(() => all = v) : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (s, a) = picks[i];
+    final su = all?[s - 1];
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => i = (i + 1) % picks.length);
+      },
+      onLongPress: () => openSurah(context, s, ayah: a),
+      child: Glass(
+        radius: 24,
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('آية اليوم', style: SK.t(12, c: SK.lilac)),
+            const Spacer(),
+            Ico('loop', size: 14, color: SK.text3),
+          ]),
+          const SizedBox(height: 6),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 320),
+            switchInCurve: Curves.easeOutCubic,
+            transitionBuilder: (c, an) => FadeTransition(opacity: an, child: SlideTransition(position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(an), child: c)),
+            child: su == null
+                ? const SizedBox(height: 48)
+                : SizedBox(
+                    key: ValueKey(i),
+                    width: double.infinity,
+                    child: QuranAyah(s, a, fallback: su.ayat[a - 1], size: 23, height: 2, align: TextAlign.center, accent: skyAccent()),
+                  ),
+          ),
+          Text(su == null ? '' : 'سورة ${su.name} · $a', style: SK.t(12, c: SK.text3)),
+        ]),
+      ),
     );
   }
 }

@@ -2,11 +2,16 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/prayer.dart';
+import '../data/mushaf.dart';
 import '../data/settings.dart';
 import '../services/audio.dart';
 import '../services/location.dart';
 import '../services/notify.dart';
+import '../services/side.dart';
+import '../services/updates.dart' show kPlayStore;
 import '../theme.dart';
+import '../widgets/sky_scenes.dart';
+import '../widgets/live_sky.dart';
 import '../widgets/ico.dart';
 import 'adhan_screen.dart';
 import 'adhan_voices.dart';
@@ -27,6 +32,99 @@ Widget _group(List<Widget> rows) => Glass(
         for (var i = 0; i < rows.length; i++)
           Container(decoration: BoxDecoration(border: i < rows.length - 1 ? const Border(bottom: BorderSide(color: SK.sep)) : null), child: rows[i]),
       ]),
+    );
+
+/// «نزّل المصحف كله»: the printed mushaf's page fonts, so it reads without internet anywhere.
+class _MushafDownload extends StatefulWidget {
+  const _MushafDownload();
+  @override
+  State<_MushafDownload> createState() => _MushafDownloadState();
+}
+
+class _MushafDownloadState extends State<_MushafDownload> {
+  int saved = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _count();
+    Mushaf.progress.addListener(_count);
+  }
+
+  void _count() => Mushaf.saved().then((n) => mounted ? setState(() => saved = n) : null);
+
+  @override
+  void dispose() {
+    Mushaf.progress.removeListener(_count);
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    if (Mushaf.progress.value != null) return Mushaf.stopAll();
+    final ok = await Mushaf.startAll();
+    if (!ok && mounted && saved < 604) ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('النت فصل في النص، دوس تاني يكمّل من مكانه', style: SK.t(13))));
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int?>(
+        valueListenable: Mushaf.progress,
+        builder: (_, done, _) {
+          final all = saved >= 604;
+          final running = done != null;
+          return InkWell(
+            onTap: all ? null : _go,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(all ? 'المصحف كله على موبايلك' : (running ? 'بننزّل المصحف… $done من 604' : 'نزّل المصحف كله'), style: SK.t(15)),
+                    Text(
+                      all ? 'بيفتح من غير نت في أي مكان' : (running ? 'دوس توقّف، وتكمّل بعدين من مكانك' : 'حوالي 150 ميجا مرة واحدة، عشان يفتح من غير نت. اللي عندك دلوقتي: $saved صفحة'),
+                      style: SK.t(11.5, c: SK.text3),
+                    ),
+                    if (running) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: done / 604, minHeight: 4, color: skyAccent(), backgroundColor: Colors.white.withValues(alpha: 0.08))),
+                    ],
+                  ]),
+                ),
+                const SizedBox(width: 10),
+                Ico(all ? 'check' : (running ? 'pause' : 'download'), size: 20, color: all ? SK.candle : SK.lilac),
+              ]),
+            ),
+          );
+        },
+      );
+}
+
+/// A voice for one prayer: «زي باقي الصلوات» (returns '') or one of the voices, the phone's own included.
+Future<String?> _pickVoice(BuildContext context, bool fajr, String? now) => showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final list = [
+          for (final v in voices)
+            if (v.id != 'adhan_short' && (fajr || !v.fajr)) (v.id, v.title),
+          for (final v in Settings.I.customVoices) (v.id, v.title),
+        ];
+        Widget row(String id, String title) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(title, style: SK.t(15, c: (now ?? '') == id ? SK.candle : SK.pearl)),
+              trailing: (now ?? '') == id ? Ico('check', size: 18, color: SK.candle) : null,
+              onTap: () => Navigator.pop(ctx, id),
+            );
+        return Sheet(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+            child: ListView(shrinkWrap: true, children: [
+              row('', 'زي باقي الصلوات'),
+              for (final (id, t) in list) row(id, t),
+            ]),
+          ),
+        );
+      },
     );
 
 Widget _label(String t) => Padding(padding: const EdgeInsets.fromLTRB(8, 14, 8, 6), child: Text(t, style: SK.t(12, c: SK.text3)));
@@ -57,8 +155,8 @@ Widget _seg(List<String> labels, int sel, ValueChanged<int> on) => Container(
                 duration: const Duration(milliseconds: 250),
                 height: 34,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: sel == i ? SK.pearl : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-                child: Text(labels[i], style: SK.t(12.5, w: sel == i ? FontWeight.w600 : FontWeight.w400, c: sel == i ? SK.ink : SK.pearl)),
+                decoration: BoxDecoration(color: sel == i ? kGlassOn : Colors.transparent, borderRadius: BorderRadius.circular(10), border: Border.all(color: sel == i ? kGlassOnEdge : Colors.transparent)),
+                child: Text(labels[i], style: SK.t(12.5, w: sel == i ? FontWeight.w600 : FontWeight.w400, c: sel == i ? SK.pearl : SK.text2)),
               ),
             ),
           ),
@@ -82,6 +180,47 @@ class _AlertsSettingsState extends State<AlertsSettings> {
       title: 'الأذان والتنبيهات',
       image: 'assets/bg/isha.jpg',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // «فكّرني قبل الأذان» for every prayer at once, up front (it used to hide inside each prayer)
+        Builder(builder: (_) {
+          const mins = [0, 5, 10, 15, 30];
+          final five = [for (final p in [Prayer.fajr, Prayer.dhuhr, Prayer.asr, Prayer.maghrib, Prayer.isha]) s.alerts[p.name]!];
+          final same = five.every((a) => a.preMinutes == five.first.preMinutes);
+          return _group([
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  const Ico('alarm', size: 17, color: SK.candle),
+                  const SizedBox(width: 8),
+                  Text('فكّرني قبل الأذان', style: SK.t(15.5)),
+                  const Spacer(),
+                  if (!same) Text('مختلف لكل صلاة', style: SK.t(11.5, c: SK.text3)),
+                ]),
+                const SizedBox(height: 4),
+                Text('تنبيه هادي قبل كل صلاة، عشان تلحق تتوضّى', style: SK.t(12, c: SK.text3)),
+                const SizedBox(height: 10),
+                _seg(['لأ', '5 د', '10 د', '15 د', '30 د'], same ? mins.indexOf(five.first.preMinutes).clamp(0, 4) : -1, (i) => setState(() {
+                      for (final a in five) {
+                        a.preMinutes = mins[i];
+                      }
+                      _apply();
+                    })),
+              ]),
+            ),
+          ]);
+        }),
+        const SizedBox(height: 10),
+        _group([
+          _switch('تنبيه قبل خروج وقت الصلاة', 'بربع ساعة، لو لسه ما علّمتش «صلّيت»', s.endReminder, (v) => setState(() {
+                s.endReminder = v;
+                _apply();
+              })),
+          _switch('تنبيه الشروق', 'لما الشمس تطلع ويخلص وقت الفجر', s.sunriseAlert, (v) => setState(() {
+                s.sunriseAlert = v;
+                _apply();
+              })),
+        ]),
+        const SizedBox(height: 14),
         _group([
           for (final p in [Prayer.fajr, Prayer.dhuhr, Prayer.asr, Prayer.maghrib, Prayer.isha])
             Builder(builder: (_) {
@@ -129,6 +268,35 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                                     a.iqamaAfter = [10, 15, 20, 25][i];
                                     _apply();
                                   })),
+                            // this prayer's own voice and loudness (louder Fajr to wake up, softer the rest)
+                            if (a.mode == 3) ...[
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('صوت أذان ${prayerNames[p]}', style: SK.t(15)),
+                                subtitle: Text(a.voice == null ? 'زي باقي الصلوات · ${voiceTitle(p == Prayer.fajr ? s.fajrVoice : s.adhanVoice)}' : voiceTitle(a.voice!), style: SK.t(12, c: SK.lilac)),
+                                trailing: const Ico('fwd', size: 16, color: SK.text3),
+                                onTap: () async {
+                                  final v = await _pickVoice(context, p == Prayer.fajr, a.voice);
+                                  if (v == null) return;
+                                  setState(() => a.voice = v.isEmpty ? null : v);
+                                  _apply();
+                                },
+                              ),
+                              _switch('درجة صوت خاصة', a.volume == null ? 'زي باقي الصلوات' : 'الأذان ده بيطلع بالدرجة دي', a.volume != null, (v) => setState(() {
+                                    a.volume = v ? (p == Prayer.fajr ? 1.0 : 0.7) : null;
+                                    _apply();
+                                  })),
+                              if (a.volume != null)
+                                Slider(
+                                  value: a.volume!.clamp(0.05, 1.0),
+                                  min: 0.05,
+                                  divisions: 19,
+                                  activeColor: SK.lilac,
+                                  label: '${(a.volume! * 100).round()}٪',
+                                  onChanged: (v) => setState(() => a.volume = v),
+                                  onChangeEnd: (_) => _apply(),
+                                ),
+                            ],
                           ]),
                         ),
                 ),
@@ -156,6 +324,25 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                 _apply();
               })),
         ]),
+        _label('وقّف الأذان من غير ما تفتح الموبايل'),
+        _group([
+          _switch('زرار الصوت', 'أي ضغطة على علّي أو وطّي الصوت توقّف الأذان', s.stopByVolume, (v) => setState(() {
+                s.stopByVolume = v;
+                _apply();
+              })),
+          _switch('اقلب الموبايل على وشّه', 'تحطه على الترابيزة مقلوب، والأذان يقف', s.stopByFlip, (v) => setState(() {
+                s.stopByFlip = v;
+                _apply();
+              })),
+          _switch('هزّ الموبايل', 'هزّة قوية 3 مرات ورا بعض', s.stopByShake, (v) => setState(() {
+                s.stopByShake = v;
+                _apply();
+              })),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: Text('ما بيشتغلوش مع «تحدّي الفجر». والشاشة بتطفي لوحدها بعد ما الأذان يخلص', style: SK.t(11.5, c: SK.text3)),
+        ),
         _label('علو الأذان'),
         _group([
           _switch('صوت مستقل عن صوت الموبايل', s.adhanVolume < 0 ? 'دلوقتي ماشي على صوت المنبّه في الموبايل' : 'الأذان بيطلع بالدرجة دي مهما كان صوت الموبايل', s.adhanVolume >= 0, (v) => setState(() {
@@ -185,7 +372,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('اسمع الأذان بالدرجة دي', style: SK.t(15)),
-            subtitle: Text('٢٠ ثانية، بنفس الطريقة اللي هيجيلك بيها في وقته', style: SK.t(11.5, c: SK.text3)),
+            subtitle: Text('20 ثانية، بنفس الطريقة اللي هيجيلك بيها في وقته', style: SK.t(11.5, c: SK.text3)),
             trailing: const Ico('play', size: 20, color: SK.candle),
             onTap: () => AdhanNative.preview(s.adhanVoice, s.adhanVolume),
           ),
@@ -202,7 +389,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                       contentPadding: EdgeInsets.zero,
                       title: Text('اسمح لسكينة تعدّي وضع عدم الإزعاج', style: SK.t(15)),
                       subtitle: Text('مرة واحدة: فعّل سكينة في الصفحة اللي هتفتح', style: SK.t(11.5, c: SK.text3)),
-                      trailing: const Ico('fwd', size: 16, color: SK.lilac),
+                      trailing: Ico('fwd', size: 16, color: SK.lilac),
                       onTap: () async {
                         await AdhanNative.dndAccess();
                         setState(() {});
@@ -210,11 +397,60 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                     ),
             ),
         ]),
+        _label('وقت الصلاة'),
+        _group([
+          _switch('الموبايل يبقى صامت وقت الصلاة', s.prayerQuiet ? 'بعد الأذان بـ ${s.quietAfter} دقايق، لمدة ${s.quietFor} دقيقة، وبيرجع زي ما كان' : 'لوحده بعد كل أذان، وبيرجع زي ما كان لما الصلاة تخلص', s.prayerQuiet, (v) => setState(() {
+                s.prayerQuiet = v;
+                _apply();
+              })),
+          if (s.prayerQuiet) ...[
+            FutureBuilder<bool>(
+              future: AdhanNative.dndGranted(),
+              builder: (_, snap) => snap.data == true
+                  ? const SizedBox.shrink()
+                  : ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('اسمح لسكينة تخلّي الموبايل صامت', style: SK.t(15, c: SK.candle)),
+                      subtitle: Text('أندرويد بيطلب الإذن ده مرة واحدة: فعّل سكينة في الصفحة اللي هتفتح', style: SK.t(11.5, c: SK.text3)),
+                      trailing: Ico('fwd', size: 16, color: SK.lilac),
+                      onTap: () async {
+                        await AdhanNative.dndAccess();
+                        setState(() {});
+                      },
+                    ),
+            ),
+            Padding(padding: const EdgeInsets.fromLTRB(0, 4, 0, 6), child: Text('يبقى', style: SK.t(12, c: SK.text3))),
+            _seg(['صامت', 'هزاز'], s.quietVibrate ? 1 : 0, (i) => setState(() {
+                  s.quietVibrate = i == 1;
+                  _apply();
+                })),
+            Padding(padding: const EdgeInsets.fromLTRB(0, 12, 0, 6), child: Text('يبدأ بعد الأذان بـ', style: SK.t(12, c: SK.text3))),
+            _seg(['على طول', '5 دقايق', '10 دقايق', '15 دقيقة'], const [0, 5, 10, 15].indexOf(s.quietAfter).clamp(0, 3), (i) => setState(() {
+                  s.quietAfter = const [0, 5, 10, 15][i];
+                  _apply();
+                })),
+            Padding(padding: const EdgeInsets.fromLTRB(0, 12, 0, 6), child: Text('لمدة', style: SK.t(12, c: SK.text3))),
+            _seg(['15 دقيقة', '25 دقيقة', '40 دقيقة'], const [15, 25, 40].indexOf(s.quietFor).clamp(0, 2), (i) => setState(() {
+                  s.quietFor = const [15, 25, 40][i];
+                  _apply();
+                })),
+            Padding(padding: const EdgeInsets.fromLTRB(0, 12, 0, 6), child: Text('صلاة الجمعة', style: SK.t(12, c: SK.text3))),
+            _seg(['45 دقيقة', 'ساعة', 'ساعة ونص'], const [45, 60, 90].indexOf(s.quietJumuah).clamp(0, 2), (i) => setState(() {
+                  s.quietJumuah = const [45, 60, 90][i];
+                  _apply();
+                })),
+            const SizedBox(height: 10),
+          ],
+        ]),
         _label('على الشاشة'),
         _group([
           _switch('عدّاد الصلاة القادمة في الإشعارات', 'إشعار ثابت هادي بيعد لحد الأذان', s.ongoingNext, (v) => setState(() {
                 s.ongoingNext = v;
                 _apply();
+              })),
+          if (!kPlayStore) _switch('قولّي لما ينزل تحديث جديد', 'سكينة بيبص على GitHub مرتين في اليوم بالكتير، من غير أي بيانات عنك', s.updateCheck, (v) => setState(() {
+                s.updateCheck = v;
+                s.save();
               })),
         ]),
         Padding(
@@ -238,7 +474,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
         ),
         _label('التذكيرات'),
         _group([
-          _switch('أذكار الصباح', 'بعد الفجر بحوالي ٢٥ دقيقة · بتختفي لو قريتها', s.morningReminder, (v) => setState(() {
+          _switch('أذكار الصباح', 'بعد الفجر بحوالي 25 دقيقة · بتختفي لو قريتها', s.morningReminder, (v) => setState(() {
                 s.morningReminder = v;
                 _apply();
               })),
@@ -271,7 +507,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
               Text('أقصى عدد تذكيرات في اليوم', style: SK.t(15)),
               Text('الأذان مش محسوب، وبيوصل دايمًا', style: SK.t(11.5, c: SK.text3)),
               const SizedBox(height: 10),
-              _seg(['٢', '٣', '٤', '٦'], const [2, 3, 4, 6].indexOf(s.dailyCap).clamp(0, 3), (i) => setState(() {
+              _seg(['2', '3', '4', '6'], const [2, 3, 4, 6].indexOf(s.dailyCap).clamp(0, 3), (i) => setState(() {
                     s.dailyCap = const [2, 3, 4, 6][i];
                     _apply();
                   })),
@@ -283,7 +519,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
               Text('ساعات الهدوء', style: SK.t(15)),
               Text('من الساعة دي لحد الفجر: مفيش غير الأذان', style: SK.t(11.5, c: SK.text3)),
               const SizedBox(height: 10),
-              _seg(['٩ م', '١٠ م', '١١ م', '١٢ ص'], const [21, 22, 23, 24].indexOf(s.quietFrom ~/ 60).clamp(0, 3), (i) => setState(() {
+              _seg(['9 م', '10 م', '11 م', '12 ص'], const [21, 22, 23, 24].indexOf(s.quietFrom ~/ 60).clamp(0, 3), (i) => setState(() {
                     s.quietFrom = const [21, 22, 23, 24][i] * 60;
                     _apply();
                   })),
@@ -297,11 +533,11 @@ class _AlertsSettingsState extends State<AlertsSettings> {
         ]),
         _label('حل مشاكل الأذان لبعض الأجهزة'),
         _group([
-          ListTile(contentPadding: EdgeInsets.zero, title: Text('تشغيل سكينة في الخلفية', style: SK.t(15)), subtitle: Text('من غير توفير بطارية · Samsung: Never sleeping apps', style: SK.t(11.5, c: SK.text3)), trailing: const Ico('battery', size: 20, color: SK.lilac), onTap: Notify.requestBattery),
-          ListTile(contentPadding: EdgeInsets.zero, title: Text('التشغيل التلقائي', style: SK.t(15)), subtitle: Text('Xiaomi / Oppo / Huawei: اسمح لسكينة تشتغل لوحدها', style: SK.t(11.5, c: SK.text3)), trailing: const Ico('loop', size: 20, color: SK.lilac), onTap: NativeFiles.openAutostart),
-          ListTile(contentPadding: EdgeInsets.zero, title: Text('منبّه في الثانية بالظبط', style: SK.t(15)), subtitle: Text('Alarms & reminders', style: SK.t(11.5, c: SK.text3)), trailing: const Ico('alarm', size: 20, color: SK.lilac), onTap: Notify.requestExactAlarms),
-          ListTile(contentPadding: EdgeInsets.zero, title: Text('شاشة الأذان فوق القفل', style: SK.t(15)), trailing: const Ico('sound', size: 20, color: SK.lilac), onTap: Notify.requestFullScreen),
-          ListTile(contentPadding: EdgeInsets.zero, title: Text('الإشعارات', style: SK.t(15)), trailing: const Ico('bell', size: 20, color: SK.lilac), onTap: Notify.requestNotifications),
+          ListTile(contentPadding: EdgeInsets.zero, title: Text('تشغيل سكينة في الخلفية', style: SK.t(15)), subtitle: Text('من غير توفير بطارية · Samsung: Never sleeping apps', style: SK.t(11.5, c: SK.text3)), trailing: Ico('battery', size: 20, color: SK.lilac), onTap: Notify.requestBattery),
+          ListTile(contentPadding: EdgeInsets.zero, title: Text('التشغيل التلقائي', style: SK.t(15)), subtitle: Text('Xiaomi / Oppo / Huawei: اسمح لسكينة تشتغل لوحدها', style: SK.t(11.5, c: SK.text3)), trailing: Ico('loop', size: 20, color: SK.lilac), onTap: NativeFiles.openAutostart),
+          ListTile(contentPadding: EdgeInsets.zero, title: Text('منبّه في الثانية بالظبط', style: SK.t(15)), subtitle: Text('Alarms & reminders', style: SK.t(11.5, c: SK.text3)), trailing: Ico('alarm', size: 20, color: SK.lilac), onTap: Notify.requestExactAlarms),
+          ListTile(contentPadding: EdgeInsets.zero, title: Text('شاشة الأذان فوق القفل', style: SK.t(15)), trailing: Ico('sound', size: 20, color: SK.lilac), onTap: Notify.requestFullScreen),
+          ListTile(contentPadding: EdgeInsets.zero, title: Text('الإشعارات', style: SK.t(15)), trailing: Ico('bell', size: 20, color: SK.lilac), onTap: Notify.requestNotifications),
         ]),
         const SizedBox(height: 16),
         GlassButton('جرّب كل الإشعارات (شكلها وصوتها)', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotifyPreviewScreen()))),
@@ -342,7 +578,7 @@ class _CalcSettingsState extends State<CalcSettings> {
           IconButton(onPressed: () => setState(() {
                 set(((v ?? (min + max) / 2) + 0.5).clamp(min, max));
                 _apply();
-              }), icon: const Ico('plus', size: 16, color: SK.lilac)),
+              }), icon: Ico('plus', size: 16, color: SK.lilac)),
         ]),
       );
 
@@ -409,7 +645,7 @@ class _CalcSettingsState extends State<CalcSettings> {
                 IconButton(onPressed: () => setState(() {
                       s.offsets[p.name] = (s.offsets[p.name] ?? 0) + 1;
                       _apply();
-                    }), icon: const Ico('plus', size: 16, color: SK.lilac)),
+                    }), icon: Ico('plus', size: 16, color: SK.lilac)),
               ]),
             ),
         ]),
@@ -439,7 +675,7 @@ class _CalcSettingsState extends State<CalcSettings> {
               IconButton(onPressed: () => setState(() {
                     s.ishaInterval = (s.ishaInterval + 15).clamp(0, 150);
                     _apply();
-                  }), icon: const Ico('plus', size: 16, color: SK.lilac)),
+                  }), icon: Ico('plus', size: 16, color: SK.lilac)),
             ]),
           ),
           if (s.method == 'umm_al_qura')
@@ -488,13 +724,14 @@ class _LocationSettingsState extends State<LocationSettings> {
       title: 'الموقع',
       image: 'assets/bg/fajr.jpg',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Glass(radius: 22, padding: const EdgeInsets.all(16), child: Row(children: [const Ico('pin', size: 20, color: SK.lilac), const SizedBox(width: 10), Expanded(child: Text(s.city, style: SK.t(17))), Text('${s.lat.toStringAsFixed(3)}, ${s.lng.toStringAsFixed(3)}', style: SK.t(11.5, c: SK.text3))])),
+        Glass(radius: 22, padding: const EdgeInsets.all(16), child: Row(children: [Ico('pin', size: 20, color: SK.lilac), const SizedBox(width: 10), Expanded(child: Text(s.city, style: SK.t(17))), Text('${s.lat.toStringAsFixed(3)}, ${s.lng.toStringAsFixed(3)}', style: SK.t(11.5, c: SK.text3))])),
         if (msg != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(msg!, style: SK.t(13, c: SK.candle))),
         const SizedBox(height: 12),
         PearlButton('حدّد موقعي تاني', onTap: () async {
           final e = await Loc.detect();
           await Notify.rescheduleAll();
-          setState(() => msg = e ?? 'تم تحديث الموقع');
+          final rough = e == null && await Loc.approximateOnly();
+          setState(() => msg = e ?? (rough ? 'تم بالموقع التقريبي، وده كفاية للمواقيت. لو عايز دقة أعلى (للقبلة مثلًا): إعدادات الموبايل ← التطبيقات ← سكينة ← الأذونات ← الموقع ← شغّل «استخدام الموقع الدقيق»' : 'تم تحديث الموقع'));
         }),
         const SizedBox(height: 8),
         GlassButton('اختار مدينة', onTap: () async {
@@ -591,6 +828,422 @@ class NotifyPreviewScreen extends StatelessWidget {
               ),
           ]),
         ],
+      ]),
+    );
+  }
+}
+
+/// «التخصيص»: looks and extras that are a matter of taste. Everything starts off; nothing here
+/// changes how Sakina works unless the owner turns it on.
+class CustomizeSettings extends StatefulWidget {
+  const CustomizeSettings({super.key});
+  @override
+  State<CustomizeSettings> createState() => _CustomizeSettingsState();
+}
+
+class _CustomizeSettingsState extends State<CustomizeSettings> {
+  void _set(VoidCallback f) {
+    setState(f);
+    Settings.I.save();
+  }
+
+  /// «سمايا»: the owner's own sky, one painting of the 20 for each main page.
+  Widget _mineRow(Settings s) {
+    final on = s.skyScene == 5;
+    const pages = ['اليوم', 'القرآن', 'الأذكار', 'القبلة', 'المزيد'];
+    void use() {
+      _set(() => s.skyScene = 5);
+      Sky.scene.value = SkyScene.current();
+    }
+
+    Future<void> pick(int slot) async {
+      HapticFeedback.selectionClick();
+      final v = await showModalBottomSheet<int>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
+        builder: (ctx) => Sheet(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('لوحة «${pages[slot]}»', style: SK.t(18)),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * 0.6,
+              child: GridView.count(
+                crossAxisCount: 4,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 2 / 3,
+                children: [
+                  for (var i = 1; i <= 20; i++)
+                    GestureDetector(
+                      onTap: () => Navigator.pop(ctx, i),
+                      child: Container(
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: s.myPaintings[slot] == i ? SK.candle : Colors.transparent, width: 2)),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(10), child: SkyThumb(i)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      );
+      if (v == null) return;
+      s.myPaintings = [...s.myPaintings]..[slot] = v;
+      use();
+    }
+
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        use();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: on ? SK.candle : Colors.white.withValues(alpha: 0.12), width: on ? 2 : 1), color: Colors.white.withValues(alpha: 0.03)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Text('سمايا', style: SK.t(14, c: on ? SK.candle : SK.pearl)),
+            const Spacer(),
+            Text('دوس على أي لوحة وبدّلها', style: SK.t(11.5, c: SK.text3)),
+          ]),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 110,
+            child: Row(children: [
+              for (var k = 0; k < 5; k++) ...[
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => pick(k),
+                    child: Column(children: [
+                      Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(10), child: SkyThumb(s.myPaintings[k]))),
+                      const SizedBox(height: 4),
+                      Text(pages[k], style: SK.t(10.5, c: SK.text3)),
+                    ]),
+                  ),
+                ),
+                if (k < 4) const SizedBox(width: 5),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// The mushaf's ornament colour (surah frames, ayah markers): with the sky, or a fixed one.
+  Widget _mushafTintRow() {
+    final s = Settings.I;
+    const names = ['مع السما', 'ذهبي', 'أخضر', 'فضي'];
+    final colors = [skyAccent(), SK.candle, const Color(0xFF6FBF8E), const Color(0xFFCFD4DC)];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('لون زخارف المصحف', style: SK.t(15)),
+        Text('إطار اسم السورة وعلامات الآيات', style: SK.t(11.5, c: SK.text3)),
+        const SizedBox(height: 10),
+        Row(children: [
+          for (var i = 0; i < 4; i++) ...[
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  _set(() => s.mushafTint = i);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: s.mushafTint == i ? kGlassOn : Colors.white.withValues(alpha: 0.04),
+                    border: Border.all(color: s.mushafTint == i ? kGlassOnEdge : Colors.white.withValues(alpha: 0.1)),
+                  ),
+                  child: Column(children: [
+                    Container(width: 16, height: 16, decoration: BoxDecoration(shape: BoxShape.circle, color: colors[i])),
+                    const SizedBox(height: 5),
+                    Text(names[i], style: SK.t(12)),
+                  ]),
+                ),
+              ),
+            ),
+            if (i < 3) const SizedBox(width: 6),
+          ],
+        ]),
+      ]),
+    );
+  }
+
+  /// One family: its five paintings side by side; [f] 0 is «تلقائي» (the family of this hour).
+  Widget _familyRow(int f, Settings s) {
+    final on = s.skyScene == f;
+    final fam = f == 0 ? SkyScene.familyForNow(DateTime.now()) : f - 1;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _set(() => s.skyScene = f);
+        Sky.scene.value = SkyScene.current();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: on ? SK.candle : Colors.white.withValues(alpha: 0.12), width: on ? 2 : 1), color: Colors.white.withValues(alpha: 0.03)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Text(f == 0 ? 'تلقائي حسب الوقت' : SkyScene.families[f - 1].$1, style: SK.t(14, c: on ? SK.candle : SK.pearl)),
+            const Spacer(),
+            if (f == 0) Text('دلوقتي: ${SkyScene.families[fam].$1}', style: SK.t(11.5, c: SK.text3)),
+          ]),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 92,
+            child: Row(children: [
+              for (final i in SkyScene.families[fam].$2) ...[
+                Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(10), child: SkyThumb(i))),
+                if (i != SkyScene.families[fam].$2.last) const SizedBox(width: 5),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Settings.I;
+    return FeaturePage(
+      title: 'التخصيص',
+      image: 'assets/bg/fajr.jpg',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _label('السما'),
+        Text('كل سما 5 لوحات، واحدة لكل صفحة رئيسية، فمفيش لوحة بتتكرر وانت بتتنقل', style: SK.t(11.5, c: SK.text3)),
+        const SizedBox(height: 8),
+        for (var f = 0; f <= SkyScene.families.length; f++) ...[
+          _familyRow(f, s),
+          const SizedBox(height: 8),
+        ],
+        _mineRow(s),
+        const SizedBox(height: 8),
+        Text('أو دوس على العصاية اللي فوق في «اليوم» عشان تقلّب بينهم', style: SK.t(11.5, c: SK.text3)),
+        _label('تعتيم الخلفية'),
+        _group([
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('طبقة غامقة ناعمة فوق اللوحة وتحت الكروت', style: SK.t(14))),
+                Text(s.dim == 0 ? 'مقفولة' : '${(s.dim * 100 / 0.6).round()}٪', style: SK.t(13, c: SK.text3)),
+              ]),
+              Slider(
+                value: s.dim,
+                max: 0.6,
+                divisions: 12,
+                activeColor: SK.lilac,
+                onChanged: (v) {
+                  setState(() => s.dim = v);
+                  Sky.style.value++;
+                },
+                onChangeEnd: (_) => s.save(),
+              ),
+              Text('لو الكلام مش واضح على لوحة معينة، علّي التعتيم شوية', style: SK.t(11.5, c: SK.text3)),
+            ]),
+          ),
+        ]),
+        _label('الحركة'),
+        _group([
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _seg(['تلقائي', 'سلسة', 'مقفولة'], s.skyMotion < 0 ? 0 : (s.skyMotion == 2 ? 2 : 1), (i) {
+                _set(() => s.skyMotion = const [-1, 0, 2][i]);
+                uiTick.value++;
+              }),
+              const SizedBox(height: 8),
+              Text(
+                switch (s.skyMotion) {
+                  0 || 1 => 'انتقالات ناعمة بين الصفحات والكروت',
+                  2 => 'من غير أي حركة: الصفحات بتفتح على طول. الأخف للموبايلات القديمة',
+                  _ => s.slowPhone ? 'سكينة لاحظت إن موبايلك محتاج يخف، فقفلت الحركة لوحدها' : 'ناعمة، وبتتقفل لوحدها لو الموبايل محتاج',
+                },
+                style: SK.t(11.5, c: SK.text3),
+              ),
+            ]),
+          ),
+        ]),
+        _label('القرآن'),
+        _group([
+          _switch('صفحات زي المصحف المطبوع', 'بدل السورة كلها لتحت: 15 سطر في الصفحة، وتقلّب يمين وشمال', s.quranPages, (v) => _set(() => s.quranPages = v)),
+          _mushafTintRow(),
+          const _MushafDownload(),
+          _switch('المصحف على صفحة فاتحة', 'ورق وحبر بدل الليلي (وتقدر تبدّل من جوه المصحف كمان)', s.mushafLight, (v) => _set(() => s.mushafLight = v)),
+          _switch('التلاوة متصلة', 'السورة كلها بصوت واحد متصل، بدل آية آية', s.wholeSurah, (v) => _set(() => s.wholeSurah = v)),
+          _switch('وضع الحفظ', 'الآية بتظهر أول حرف من كل كلمة، ودوس عليها تظهر كاملة. ومعاها «كرر الآية» في المشغّل', s.hifz, (v) => _set(() => s.hifz = v)),
+        ]),
+        _label('الأذان'),
+        _group([
+          _switch('التنبيه القصير بالكلام', '«حان الآن موعد أذان العصر» بدل التكبيرتين، بصوت الموبايل العربي', s.shortSpoken, (v) {
+            _set(() => s.shortSpoken = v);
+            Notify.rescheduleAll();
+          }),
+          _switch('تحدّي الفجر', 'أذان الفجر ما يقفش غير لما تحل مسألة جمع صغيرة، عشان تصحى فعلًا', s.fajrChallenge, (v) {
+            _set(() => s.fajrChallenge = v);
+            Notify.rescheduleAll();
+          }),
+        ]),
+        _label('أذكاري'),
+        _MyAdhkar(onChanged: () => setState(() {})),
+        const SizedBox(height: 8),
+        _group([
+          _switch('أذكاري بعد أذكار الصباح والمساء', 'تتقري في آخرهم', s.myAdhkarInDaily, (v) => _set(() => s.myAdhkarInDaily = v)),
+        ]),
+        _label('أذكار على جنب الشاشة'),
+        _group([
+          _switch('ذكر صغير على جنب الشاشة', 'بيظهر فوق أي أبلكيشن ويختفي لوحده، أو دوس عليه', s.sideOn, (v) async {
+            if (v && !await Side.canDraw()) {
+              await Side.ask();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('اسمح لسكينة «بالظهور فوق التطبيقات» وارجع', style: SK.t(13))));
+            }
+            _set(() => s.sideOn = v);
+            Side.sync();
+          }),
+          if (s.sideOn) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('كل قد إيه', style: SK.t(12, c: SK.text3)),
+                const SizedBox(height: 6),
+                _seg(['30 ث', 'دقيقة', '5 د', '15 د', '30 د'], [30, 60, 300, 900, 1800].indexOf(s.sideEvery), (i) {
+                  _set(() => s.sideEvery = [30, 60, 300, 900, 1800][i]);
+                  Side.sync();
+                }),
+                const SizedBox(height: 10),
+                Text('من الساعة', style: SK.t(12, c: SK.text3)),
+                const SizedBox(height: 6),
+                _seg(['6ص', '8ص', '10ص', '12ظ'], [6, 8, 10, 12].indexOf(s.sideFrom ~/ 60), (i) {
+                  _set(() => s.sideFrom = [6, 8, 10, 12][i] * 60);
+                  Side.sync();
+                }),
+                const SizedBox(height: 10),
+                Text('لحد الساعة', style: SK.t(12, c: SK.text3)),
+                const SizedBox(height: 6),
+                _seg(['8م', '10م', '12ل', '2ل'], [20, 22, 24, 26].indexOf(s.sideTo ~/ 60 + (s.sideTo < s.sideFrom ? 24 : 0)), (i) {
+                  _set(() => s.sideTo = ([20, 22, 24, 26][i] * 60) % 1440);
+                  Side.sync();
+                }),
+              ]),
+            ),
+            _switch('ورد الصلاة على النبي ﷺ', 'متقسّم على اليوم بين الأذكار', s.sideSalawat, (v) {
+              _set(() => s.sideSalawat = v);
+              Side.sync();
+            }),
+            _switch('أذكار الصباح والمساء ذكر ذكر', 'في وقتها، لحد ما تخلّصها', s.sideDaily, (v) {
+              _set(() => s.sideDaily = v);
+              Side.sync();
+            }),
+          ],
+        ]),
+        if (s.sideOn) Padding(padding: const EdgeInsets.only(top: 8), child: GlassButton('جرّب ذكر دلوقتي', onTap: Side.preview)),
+        _label('الأذكار'),
+        _group([
+          _switch('أذكار الصباح على صفحة فاتحة', 'زي الورق، مريحة في نور النهار', s.adhkarDayLight, (v) => _set(() => s.adhkarDayLight = v)),
+          _switch('أذكار المساء على صفحة غامقة', 'أغمق من العادي، مريحة للعين بالليل', s.adhkarNightDark, (v) => _set(() => s.adhkarNightDark = v)),
+        ]),
+      ]),
+    );
+  }
+}
+
+
+/// «أذكاري»: your own adhkar — add, remove, drag to reorder. They're personal (no hadith source).
+class _MyAdhkar extends StatefulWidget {
+  const _MyAdhkar({required this.onChanged});
+  final VoidCallback onChanged;
+  @override
+  State<_MyAdhkar> createState() => _MyAdhkarState();
+}
+
+class _MyAdhkarState extends State<_MyAdhkar> {
+  void _save() {
+    Settings.I.save();
+    Side.sync();
+    setState(() {});
+    widget.onChanged();
+  }
+
+  Future<void> _add() async {
+    final text = TextEditingController();
+    var count = 1;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: Sheet(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('ذكر جديد', style: SK.t(18, w: FontWeight.w300)),
+              const SizedBox(height: 10),
+              Glass(
+                radius: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: TextField(controller: text, autofocus: true, maxLines: 4, minLines: 2, style: SK.t(16), decoration: InputDecoration(border: InputBorder.none, hintText: 'اكتب الذكر', hintStyle: SK.t(14, c: SK.text3))),
+              ),
+              const SizedBox(height: 10),
+              Text('كام مرة؟', style: SK.t(12, c: SK.text3)),
+              const SizedBox(height: 6),
+              _seg(['1', '3', '7', '10', '33', '100'], [1, 3, 7, 10, 33, 100].indexOf(count), (i) => set(() => count = [1, 3, 7, 10, 33, 100][i])),
+              const SizedBox(height: 14),
+              PearlButton('ضيف', onTap: () => Navigator.pop(ctx, true)),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (ok == true && text.text.trim().isNotEmpty) {
+      Settings.I.myAdhkar.add({'t': text.text.trim(), 'n': count});
+      _save();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = Settings.I.myAdhkar;
+    return Glass(
+      radius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Column(children: [
+        if (list.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text('لسه مضفتش أذكار خاصة بيك', style: SK.t(13, c: SK.text3))),
+        ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: true,
+          onReorder: (a, b) {
+            if (b > a) b--;
+            list.insert(b, list.removeAt(a));
+            _save();
+          },
+          children: [
+            for (var i = 0; i < list.length; i++)
+              ListTile(
+                key: ValueKey('my$i${list[i]['t']}'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                title: Text(list[i]['t'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: SK.t(14)),
+                subtitle: Text('× ${list[i]['n']}', style: SK.t(11.5, c: SK.text3)),
+                trailing: IconButton(
+                  onPressed: () {
+                    list.removeAt(i);
+                    _save();
+                  },
+                  icon: const Ico('trash', size: 18, color: SK.text3),
+                ),
+              ),
+          ],
+        ),
+        TextButton(onPressed: _add, child: Text('+ ضيف ذكر', style: SK.t(14, c: SK.candle))),
       ]),
     );
   }

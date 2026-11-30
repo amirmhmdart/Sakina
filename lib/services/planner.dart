@@ -153,7 +153,7 @@ class Planner {
     }
     // the white days (13, 14, 15), except Ramadan and Dhul-Hijjah (13 is a day of tashriq)
     if (tomorrow.hDay == 13 && tomorrow.hMonth != 9 && tomorrow.hMonth != 12) {
-      add(eve, 'بكرة أول الأيام البيض', 'صيام ١٣ و١٤ و١٥ من الشهر',
+      add(eve, 'بكرة أول الأيام البيض', 'صيام 13 و14 و15 من الشهر',
           '«صيام ثلاثة أيام من كل شهر صيامُ الدهر كله»\nمتفق عليه، وتعيينها بالأيام البيض عند الترمذي والنسائي',
           k: PingKind.whiteDays);
     }
@@ -172,7 +172,4 @@ String adhkarDigest(Chapter c, {int limit = 3600}) {
   return b.toString().trim();
 }
 
-String arabicNum(int n) {
-  const a = '٠١٢٣٤٥٦٧٨٩';
-  return n.toString().split('').map((c) => a[int.parse(c)]).join();
-}
+String arabicNum(int n) => n.toString(); // interface numbers are 0–9

@@ -1,1 +1,24 @@
-<?xml version="1.0" encoding="utf-8"?><resources><string name="app_name">Sakina</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sakina</string>
+    <string name="w_next_label">الصلاة الجاية</string>
+    <string name="w_next_desc">الصلاة الجاية والوقت الفاضل لها، على سما الوقت ده بالظبط</string>
+    <string name="w_hijri_label">التقويم الهجري</string>
+    <string name="w_hijri_desc">التاريخ الهجري والعدّ لرمضان والمناسبات</string>
+    <string name="w_line_label">سطر شفاف</string>
+    <string name="w_line_desc">الصلاة الجاية في سطر واحد، من غير خلفية</string>
+    <string name="w_five_label">الخمس صلوات</string>
+    <string name="w_five_desc">مواقيت اليوم كلها، والجاية منوّرة</string>
+    <string name="w_sun_label">رحلة الشمس</string>
+    <string name="w_sun_desc">اليوم كله كقوس، والشمس في مكانها الحقيقي</string>
+    <string name="w_today_label">اليوم</string>
+    <string name="w_today_desc">الصلاة الجاية ومواقيت اليوم كلها</string>
+    <string name="w_dhikr_label">ذكر الوقت</string>
+    <string name="w_dhikr_desc">ذكر الصباح أو المساء بمصدره، والمس عشان تعدّ</string>
+    <string name="w_tasbih_label">السبحة</string>
+    <string name="w_tasbih_desc">سبحة على الشاشة الرئيسية: المس عشان تعدّ</string>
+    <string name="w_wird_label">وِردك</string>
+    <string name="w_wird_desc">كمّل القرآن من الآية اللي وقفت عندها</string>
+    <string name="w_prayed_label">صلّيت؟</string>
+    <string name="w_prayed_desc">علّم الصلوات اللي صلّيتها النهارده</string>
+</resources>

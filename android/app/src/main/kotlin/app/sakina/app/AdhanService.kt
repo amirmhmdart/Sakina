@@ -9,14 +9,25 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.VolumeProvider
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -87,6 +98,18 @@ object Adhan {
         return id
     }
 
+    /**
+     * The owner turned the adhan off in Android's own settings (all of Sakina's notifications, or the
+     * «الأذان» category): then Sakina stays silent too. It never overrides a system block.
+     */
+    fun blockedBySystem(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return true
+        val cfg = config(ctx)
+        val ch = nm.getNotificationChannel(channel(ctx, cfg?.optBoolean("vibrate", true) ?: true))
+        return ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE
+    }
+
     /** Leaves a note for the Flutter side (applied on next open, or right away if it's running). */
     fun inbox(ctx: Context, action: String, payload: String) {
         val sp = ctx.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -103,6 +126,7 @@ class AdhanReceiver : BroadcastReceiver() {
         when (intent.action) {
             Adhan.ACTION_FIRE -> {
                 val item = intent.getStringExtra("item") ?: return
+                if (Adhan.blockedBySystem(ctx)) return // turned off in Android settings: respect it
                 val svc = Intent(ctx, AdhanService::class.java).setAction(Adhan.ACTION_FIRE).putExtra("item", item)
                 try {
                     ctx.startForegroundService(svc)
@@ -116,7 +140,11 @@ class AdhanReceiver : BroadcastReceiver() {
                 ctx.stopService(Intent(ctx, AdhanService::class.java))
                 ctx.getSystemService(NotificationManager::class.java).cancel(AdhanService.NOTE_ID)
             }
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.QUICKBOOT_POWERON" -> Adhan.arm(ctx)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.intent.action.QUICKBOOT_POWERON" -> {
+                Adhan.arm(ctx)
+                PrayerQuiet.arm(ctx)
+                HomeWidgets.refreshAll(ctx)
+            }
         }
     }
 
@@ -141,10 +169,12 @@ class AdhanService : Service() {
         const val NOTE_ID = 5050
         @Volatile var playing = false
         @Volatile var lastPrayer: String = ""
+        @Volatile var challengeOn = false
     }
 
     private var player: MediaPlayer? = null
     private var restoreVolume = -1
+    private var stream = AudioManager.STREAM_ALARM
     private var focus: AudioFocusRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -179,18 +209,33 @@ class AdhanService : Service() {
             return
         }
         stopPlayer()
-        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-        // Sakina's own adhan volume: set the alarm stream for the adhan, put the phone's back afterwards
-        if (volume >= 0) {
-            restoreVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
-            val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            try { am.setStreamVolume(AudioManager.STREAM_ALARM, (volume * max).roundToInt().coerceIn(1, max), 0) } catch (_: Exception) {}
+        // Bluetooth headphones or speaker connected: the adhan goes there (as media), like the rest of
+        // what you're listening to; otherwise the alarm stream, which also rings in silent mode.
+        val bt = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= 31 && (it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER))
         }
-        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs).build().also { am.requestAudioFocus(it) }
+        stream = if (bt) AudioManager.STREAM_MUSIC else AudioManager.STREAM_ALARM
+        val attrs = AudioAttributes.Builder().setUsage(if (bt) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        // Sakina's own adhan volume: set the stream for the adhan, put the phone's back afterwards
+        if (volume >= 0) {
+            restoreVolume = am.getStreamVolume(stream)
+            val max = am.getStreamMaxVolume(stream)
+            try { am.setStreamVolume(stream, (volume * max).roundToInt().coerceIn(1, max), 0) } catch (_: Exception) {}
+        }
+        // ask other apps to lower their sound (duck) instead of stopping it
+        focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build().also { am.requestAudioFocus(it) }
+        val sound = item.optString("sound", "raw:adhan_alafasy")
+        if (sound.startsWith("tts:")) {
+            speak(sound.removePrefix("tts:"), attrs)
+            return
+        }
+        val challenge = item.optBoolean("challenge", false) && !preview
+        challengeOn = challenge
         try {
             val mp = MediaPlayer()
             mp.setAudioAttributes(attrs)
-            val sound = item.optString("sound", "raw:adhan_alafasy")
+            mp.isLooping = challenge // the Fajr challenge: it keeps calling until the sum is solved in the app
             if (sound.startsWith("file:") && File(sound.removePrefix("file:")).exists()) {
                 mp.setDataSource(sound.removePrefix("file:"))
             } else {
@@ -204,6 +249,7 @@ class AdhanService : Service() {
             mp.start()
             player = mp
             playing = true
+            if (!challenge) armStoppers(cfg)
             if (preview) android.os.Handler(mainLooper).postDelayed({ if (player === mp) finish(keepNote = false) }, 20000)
         } catch (e: Exception) {
             finish(keepNote = true)
@@ -224,14 +270,14 @@ class AdhanService : Service() {
             .setColor(0xFFFFC48A.toInt())
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
-            .setDeleteIntent(stop) // swipe it away = stop the adhan
-            .setOngoing(false)
-            .setAutoCancel(true)
+            .setDeleteIntent(if (item.optBoolean("challenge", false) && !preview) null else stop) // swipe it away = stop the adhan
+            .setOngoing(item.optBoolean("challenge", false) && !preview) // the Fajr challenge can't be swiped away
+            .setAutoCancel(!(item.optBoolean("challenge", false) && !preview))
             // with Sakina on the watch, the watch shows its own adhan screen; otherwise the watch mirrors this one
             .setLocalOnly(!preview && WearSync.watchApp(this))
-            .addAction(Notification.Action.Builder(null, "إيقاف", stop).build())
+        if (!(item.optBoolean("challenge", false) && !preview)) b.addAction(Notification.Action.Builder(null, "إيقاف", stop).build())
         if (!preview) {
-            b.addAction(Notification.Action.Builder(null, "صلّيت", prayed).build())
+            if (!item.optBoolean("challenge", false)) b.addAction(Notification.Action.Builder(null, "صلّيت", prayed).build())
             b.setFullScreenIntent(open, true) // locked: the adhan screen; in use: a floating heads-up
         }
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
@@ -244,11 +290,119 @@ class AdhanService : Service() {
         playing = false
     }
 
+    private var tts: TextToSpeech? = null
+
+    /** The short alert in words («حان الآن موعد أذان العصر»), spoken by the phone's Arabic voice. */
+    private fun speak(text: String, attrs: AudioAttributes) {
+        val main = android.os.Handler(mainLooper)
+        tts = TextToSpeech(this) { st ->
+            val t = tts
+            if (st != TextToSpeech.SUCCESS || t == null) {
+                main.post { finish(keepNote = true) }
+                return@TextToSpeech
+            }
+            t.language = Locale("ar")
+            t.setAudioAttributes(attrs)
+            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {}
+                override fun onDone(id: String?) { main.post { finish(keepNote = true) } }
+                @Deprecated("old API") override fun onError(id: String?) { main.post { finish(keepNote = true) } }
+            })
+            t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sakina_adhan")
+            main.post { armStoppers(Adhan.config(this) ?: JSONObject()) }
+        }
+        playing = true
+    }
+
+    // ---------- stopping it without opening anything: a volume key, turning the phone over, a shake ----------
+
+    private var session: MediaSession? = null
+    private var volumeWatch: BroadcastReceiver? = null
+    private var motion: SensorEventListener? = null
+
+    /** Stopped by a key or a gesture: quiet now, the notification stays to be seen later. */
+    private fun stopByHand() {
+        if (!playing) return
+        android.os.Handler(mainLooper).post { finish(keepNote = true) }
+    }
+
+    private fun armStoppers(cfg: JSONObject) {
+        val main = android.os.Handler(mainLooper)
+        if (cfg.optBoolean("volStop", true)) {
+            // while the adhan plays, the volume keys belong to it (screen on or off): any press stops it
+            try {
+                session = MediaSession(this, "sakina_adhan").apply {
+                    setPlaybackToRemote(object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 10, 5) {
+                        override fun onAdjustVolume(direction: Int) { stopByHand() }
+                        override fun onSetVolumeTo(volume: Int) { stopByHand() }
+                    })
+                    setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f).build())
+                    isActive = true
+                }
+            } catch (_: Exception) {}
+            // some phones still change a stream instead: that counts too (after our own volume change settles)
+            main.postDelayed({
+                if (!playing) return@postDelayed
+                volumeWatch = object : BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: Intent) { stopByHand() }
+                }.also {
+                    if (Build.VERSION.SDK_INT >= 33) registerReceiver(it, IntentFilter("android.media.VOLUME_CHANGED_ACTION"), RECEIVER_NOT_EXPORTED)
+                    else registerReceiver(it, IntentFilter("android.media.VOLUME_CHANGED_ACTION"))
+                }
+            }, 800)
+        }
+        val flip = cfg.optBoolean("flipStop", true)
+        val shake = cfg.optBoolean("shakeStop", false)
+        if (flip || shake) {
+            val sm = getSystemService(SensorManager::class.java)
+            val acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+            var wasUp = false // face down counts only once it was face up while the adhan played
+            var downSince = 0L
+            var lastShake = 0L
+            var shakes = 0
+            motion = object : SensorEventListener {
+                override fun onSensorChanged(e: SensorEvent) {
+                    val (x, y, z) = Triple(e.values[0], e.values[1], e.values[2])
+                    val now = System.currentTimeMillis()
+                    if (flip) {
+                        if (z > 3f) wasUp = true
+                        if (wasUp && z < -8.2f) {
+                            if (downSince == 0L) downSince = now
+                            if (now - downSince > 700) stopByHand()
+                        } else downSince = 0L
+                    }
+                    if (shake) {
+                        val g = kotlin.math.sqrt(x * x + y * y + z * z) - SensorManager.GRAVITY_EARTH
+                        if (g > 11f) {
+                            shakes = if (now - lastShake < 900) shakes + 1 else 1
+                            lastShake = now
+                            if (shakes >= 3) stopByHand()
+                        }
+                    }
+                }
+                override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+            }.also { sm.registerListener(it, acc, SensorManager.SENSOR_DELAY_UI) }
+        }
+    }
+
+    private fun disarmStoppers() {
+        session?.let { try { it.isActive = false; it.release() } catch (_: Exception) {} }
+        session = null
+        volumeWatch?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        volumeWatch = null
+        motion?.let { getSystemService(SensorManager::class.java).unregisterListener(it) }
+        motion = null
+    }
+
     private fun finish(keepNote: Boolean) {
+        disarmStoppers()
+        challengeOn = false
+        tts?.let { try { it.stop(); it.shutdown() } catch (_: Exception) {} }
+        tts = null
         stopPlayer()
         val am = getSystemService(AUDIO_SERVICE) as AudioManager
         focus?.let { am.abandonAudioFocusRequest(it) }
-        if (restoreVolume >= 0) { try { am.setStreamVolume(AudioManager.STREAM_ALARM, restoreVolume, 0) } catch (_: Exception) {}; restoreVolume = -1 }
+        if (restoreVolume >= 0) { try { am.setStreamVolume(stream, restoreVolume, 0) } catch (_: Exception) {}; restoreVolume = -1 }
         stopForeground(if (keepNote) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

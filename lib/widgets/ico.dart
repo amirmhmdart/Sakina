@@ -13,6 +13,8 @@ class Ico extends StatelessWidget {
     'today': 'M3 17.5h18M6 17.5a6 6 0 0 1 12 0M12 5v2.2M5.3 8.3l1.6 1.6M18.7 8.3l-1.6 1.6',
     'quran': 'M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13',
     'shield': 'M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6zM9 12l2 2 4-4',
+    // the Kaaba, two faces seen from a corner, the kiswa's band and the door
+    'kaaba': 'M4 8l8-3 8 3v10l-8 3-8-3zM4 8l8 3 8-3M12 11v10M4 11.6l8 3 8-3M14.6 20v-3.7l2.4-.9v3.7',
     'qibla': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 6.5l2.6 7.5L12 12.6 9.4 14z',
     'grid': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
     'bell': 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0',
@@ -31,6 +33,8 @@ class Ico extends StatelessWidget {
     'heart': 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
     'car': 'M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v2M17 19v2',
     'star': 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z',
+    // a magic wand with three small sparks: the sky button
+    'wand': 'M4 20L15 9M13.5 7.5l3 3M18 3.5v3M16.5 5h3M20.5 9.5v2M19.5 10.5h2M10 4v1.8M9.1 4.9h1.8',
     'back': 'M9 6l6 6-6 6',
     'fwd': 'M15 6l-6 6 6 6',
     'play': 'M8 5.5v13l11-6.5z',

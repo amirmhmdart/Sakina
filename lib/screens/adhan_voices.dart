@@ -169,15 +169,15 @@ class _AdhanVoicesScreenState extends State<AdhanVoicesScreen> {
                     duration: const Duration(milliseconds: 200),
                     height: 38,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: fajrTab == i ? SK.pearl : Colors.transparent, borderRadius: BorderRadius.circular(11)),
-                    child: Text(l, style: SK.t(13.5, w: fajrTab == i ? FontWeight.w600 : FontWeight.w400, c: fajrTab == i ? SK.ink : SK.pearl)),
+                    decoration: BoxDecoration(color: fajrTab == i ? kGlassOn : Colors.transparent, borderRadius: BorderRadius.circular(11), border: Border.all(color: fajrTab == i ? kGlassOnEdge : Colors.transparent)),
+                    child: Text(l, style: SK.t(13.5, w: fajrTab == i ? FontWeight.w600 : FontWeight.w400, c: fajrTab == i ? SK.pearl : SK.text2)),
                   ),
                 ),
               ),
           ]),
         ),
         _group('أصوات من الهاتف', [
-          _tile(id: '_pick', title: 'اختر الأذان من الملفات', sub: 'أي ملف صوت على موبايلك', trailing: const Ico('folder', size: 20, color: SK.lilac), onTap: _pickFile),
+          _tile(id: '_pick', title: 'اختر الأذان من الملفات', sub: 'أي ملف صوت على موبايلك', trailing: Ico('folder', size: 20, color: SK.lilac), onTap: _pickFile),
           for (final v in mine)
             _tile(
               id: v.id,
@@ -203,7 +203,7 @@ class _AdhanVoicesScreenState extends State<AdhanVoicesScreen> {
                 _playBtn(a.id, () async => UrlSource(a.url)),
                 progress.containsKey(a.id)
                     ? SizedBox(width: 40, height: 24, child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(value: progress[a.id], strokeWidth: 2.4, color: SK.lilac))))
-                    : IconButton(onPressed: () => _download(a), icon: const Ico('download', size: 19, color: SK.lilac)),
+                    : IconButton(onPressed: () => _download(a), icon: Ico('download', size: 19, color: SK.lilac)),
               ]),
             ),
         ]),

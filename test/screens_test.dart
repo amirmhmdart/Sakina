@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +17,13 @@ import 'package:sakina/screens/profile.dart';
 import 'package:sakina/screens/quran_reader.dart';
 import 'package:sakina/screens/quran_screens.dart';
 import 'package:sakina/screens/settings_screen.dart';
+import 'package:sakina/screens/tour.dart';
 import 'package:sakina/theme.dart';
+import 'package:sakina/widgets/backdrop.dart';
+import 'package:sakina/widgets/live_sky.dart';
+import 'package:sakina/widgets/sky_scenes.dart';
+
+import 'package:sakina/data/mushaf.dart';
 
 import 'notif_mock.dart';
 
@@ -30,9 +37,18 @@ Future<void> _fonts() async {
   }
   await f('Plex', ['IBMPlexSansArabic-ExtraLight.ttf', 'IBMPlexSansArabic-Light.ttf', 'IBMPlexSansArabic-Regular.ttf', 'IBMPlexSansArabic-Medium.ttf', 'IBMPlexSansArabic-SemiBold.ttf']);
   await f('Naskh', ['NotoNaskhArabic.ttf']);
-  await f('AmiriQuran', ['AmiriQuran-Regular.ttf']);
-  await f('Hafs', ['UthmanicHafs1Ver18.ttf']);
   await f('UthmanTN', ['UthmanTN1-Ver10.otf', 'UthmanTN1B-Ver10.otf']);
+  // the printed mushaf's page fonts used by the previews (downloaded once into test/qcf)
+  await Mushaf.index();
+  await (FontLoader('QCF1')..addFont(rootBundle.load('assets/quran/qcf_p1.ttf'))).load();
+  Mushaf.ready.add(1);
+  for (final p in [2, 3, 50, 418, 458, 604]) {
+    final file = File('test/qcf/p$p.ttf');
+    if (file.existsSync()) {
+      await (FontLoader('QCF$p')..addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())))).load();
+      Mushaf.ready.add(p);
+    }
+  }
 }
 
 void main() {
@@ -41,18 +57,34 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Settings.I.load();
     Settings.I.onboarded = true;
+    Settings.I.tourSeen = true;
+    // SKY=<n>: render every screen under one sky (to see the app's colours follow it)
+    GlassLook.style = int.tryParse(Platform.environment['GLASS'] ?? '') ?? 4;
+    final forced = int.tryParse(Platform.environment['SKY'] ?? '');
+    if (forced != null) {
+      Settings.I.skyScene = forced;
+      Sky.scene.value = forced;
+    }
     Settings.I.city = 'البدرشين';
     Settings.I.lat = 29.852;
     Settings.I.lng = 31.277;
-    const ch = ['dev.fluttercommunity.plus/sensors/method', 'dev.fluttercommunity.plus/sensors/accelerometer', 'hemanthraj/flutter_compass', 'sakina/files', 'sakina/adhan', 'sakina/wear'];
+    const ch = ['dev.fluttercommunity.plus/sensors/method', 'dev.fluttercommunity.plus/sensors/accelerometer', 'hemanthraj/flutter_compass', 'sakina/files', 'sakina/adhan', 'sakina/wear', 'sakina/geo', 'xyz.luan/audioplayers', 'xyz.luan/audioplayers.global', 'xyz.luan/audioplayers.global/events'];
     for (final c in ch) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(MethodChannel(c), (_) async => null);
     }
+    // the readers look for downloaded recitations in app storage
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (_) async => Directory.systemTemp.path);
   });
 
   final screens = <String, Widget Function()>{
     'a_welcome': () => const OnboardingFlow(),
-    'b_today': () => const HomeShell(initial: 0),
+    'b_today': () {
+      if (Platform.environment['SKY'] == null) {
+        Settings.I.skyScene = 0;
+        Sky.scene.value = SkyScene.current();
+      }
+      return const HomeShell(initial: 0);
+    },
     'c_quran': () => const HomeShell(initial: 1),
     'd_adhkar': () => const HomeShell(initial: 2),
     'e_qibla': () => const HomeShell(initial: 3),
@@ -60,11 +92,35 @@ void main() {
     'g_profile': () => const ProfileScreen(),
     'h_voices': () => const AdhanVoicesScreen(),
     'i_surah': () => const SurahReader(n: 1),
-    'j_dhikr': () => AdhkarReader(chapter: chapters[0]),
+    'j_dhikr': () {
+      Settings.I.adhkarDayLight = Settings.I.adhkarNightDark = false;
+      return AdhkarReader(chapter: chapters[0]);
+    },
+    'j_dhikr_day': () {
+      Settings.I.adhkarDayLight = true;
+      return AdhkarReader(chapter: chapters.firstWhere((c) => c.title == 'أذكار الصباح'));
+    },
+    'j_dhikr_night': () {
+      Settings.I.adhkarNightDark = true;
+      return AdhkarReader(chapter: chapters.firstWhere((c) => c.title == 'أذكار المساء'));
+    },
+    'z_customize': () => const CustomizeSettings(),
+    'y_tour': () => const TourScreen(),
     'k_alerts': () => const AlertsSettings(),
     'l_calc': () => const CalcSettings(),
     'k2_notifytest': () => const NotifyPreviewScreen(),
-    'm_mushaf': () => const MushafReader(page: 3),
+    'n_falaq_qcf': () => const SurahReader(n: 113),
+    'm_p418': () => const MushafReader(page: 418),
+    'm_p002': () => const MushafReader(page: 2),
+    'm_p001': () => const MushafReader(page: 1),
+    'm_mushaf': () {
+      Settings.I.mushafLight = false;
+      return const MushafReader(page: 3);
+    },
+    'm_mushaf_day': () {
+      Settings.I.mushafLight = true;
+      return const MushafReader(page: 50);
+    },
     'n_araf': () => const SurahReader(n: 7),
     'o_dua': () => AdhkarReader(chapter: chapters[2]),
     'q_khatma': () => const KhatmaScreen(),
@@ -74,6 +130,13 @@ void main() {
     't_done': () => KhatmaDoneScreen(plan: KhatmaPlan(days: 30, started: DateTime.now().subtract(const Duration(days: 26)), intent: 'لروح جدتي', completed: 2)),
     'w_notify': () => const PhoneNotifMock(),
     'u_khatm': () => AdhkarReader(chapter: chapters.firstWhere((c) => c.title == 'دعاء ختم القرآن')),
+    // «السما»: every scene on Today
+    for (var i = 1; i < SkyScene.all.length; i++)
+      'sky_${i.toString().padLeft(2, '0')}': () {
+        Settings.I.skyScene = i;
+        Sky.scene.value = i;
+        return const HomeShell(initial: 0);
+      },
   };
   final sizes = {'L': const Size(412, 915), 'S': const Size(360, 740)};
 
@@ -83,6 +146,9 @@ void main() {
         final tallShots = {'w_notify': 2050.0, 'a_welcome': 915.0};
         tester.view.physicalSize = (tallShots.containsKey(s.key) && sz.key == 'L' ? Size(412, tallShots[s.key]!) : sz.value) * 2;
         tester.view.devicePixelRatio = 2;
+        // a real phone: status bar on top, the system's navigation bar at the bottom (the safe zones)
+        tester.view.padding = const FakeViewPadding(top: 56, bottom: 96);
+        tester.view.viewPadding = const FakeViewPadding(top: 56, bottom: 96);
         await tester.runAsync(_fonts);
         await tester.runAsync(() async {
           await ReadMark.save(7, 24);
@@ -109,6 +175,12 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 150));
           });
           await tester.pump(const Duration(milliseconds: 300));
+        }
+        // the mushaf page settles its text size over a few frames
+        if (s.key.startsWith('m_')) {
+          for (var i = 0; i < 14; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
         }
         tester.takeException();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_${sz.key}.png'));

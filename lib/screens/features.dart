@@ -10,6 +10,7 @@ import '../data/adhkar.dart';
 import '../data/quran.dart';
 import '../data/prayer.dart';
 import '../data/settings.dart';
+import '../services/gold.dart';
 import '../theme.dart';
 import '../widgets/ico.dart';
 import '../widgets/living_bg.dart';
@@ -246,30 +247,66 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
 
   Widget _durations(int? current) {
     const opts = [(7, 'أسبوع'), (15, 'نص شهر'), (30, 'شهر'), (60, 'شهرين')];
-    return Row(children: [
-      for (final (d, l) in opts)
-        Expanded(
+    final custom = current != null && !opts.any((o) => o.$1 == current);
+    Widget chip({required bool on, required String title, required String sub, required VoidCallback tap}) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: GestureDetector(
-              onTap: () => _start(d),
+              onTap: tap,
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  color: current == d ? SK.pearl : Colors.white.withValues(alpha: 0.05),
-                  border: Border.all(color: Colors.white.withValues(alpha: current == d ? 0 : 0.12)),
+                  color: on ? kGlassOn : Colors.white.withValues(alpha: 0.05),
+                  border: Border.all(color: on ? kGlassOnEdge : Colors.white.withValues(alpha: 0.12)),
                 ),
                 child: Column(children: [
-                  Text(l, style: SK.t(14, w: FontWeight.w500, c: current == d ? SK.ink : SK.pearl)),
-                  Text('${arabicDigits((604 / d).ceil())} ص/يوم', style: SK.t(11, c: current == d ? SK.ink : SK.text3)),
+                  Text(title, style: SK.t(14, w: on ? FontWeight.w600 : FontWeight.w500)),
+                  Text(sub, style: SK.t(11, c: on ? SK.text2 : SK.text3)),
                 ]),
               ),
             ),
           ),
-        ),
+        );
+    return Row(children: [
+      for (final (d, l) in opts) chip(on: current == d, title: l, sub: '${arabicDigits((604 / d).ceil())} ص/يوم', tap: () => _start(d)),
+      // any length you can keep up with: by days, or by how many juz a day
+      chip(on: custom, title: custom ? '${arabicDigits(current)} يوم' : 'على قدّك', sub: custom ? '${arabicDigits((604 / current).ceil())} ص/يوم' : 'أيام أو أجزاء', tap: _customLength),
     ]);
   }
+
+  Future<void> _customLength() async {
+    var days = 30.0;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Sheet(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('ختمة على قدّك', style: SK.t(18, w: FontWeight.w300)),
+            const SizedBox(height: 12),
+            Text('كام جزء في اليوم؟', style: SK.t(12.5, c: SK.text3)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (j, l) in const [(0.25, 'ربع جزء'), (0.5, 'نص جزء'), (1.0, 'جزء'), (2.0, 'جزأين'), (3.0, '3 أجزاء'), (5.0, '5 أجزاء')])
+                GestureDetector(
+                  onTap: () => set(() => days = (30 / j).roundToDouble()),
+                  child: Glass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), tint: days == (30 / j).roundToDouble() ? SK.lilac.withValues(alpha: 0.25) : const Color(0x11FFFFFF), child: Text(l, style: SK.t(13))),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            Text('أو عدد الأيام: ${arabicDigits(days.round())} يوم · ${arabicDigits((604 / days).ceil())} صفحة في اليوم', style: SK.t(12.5, c: SK.text3)),
+            Slider(value: days.clamp(3, 365), min: 3, max: 365, divisions: 362, activeColor: SK.candle, onChanged: (v) => set(() => days = v.roundToDouble())),
+            const SizedBox(height: 8),
+            PearlButton('ابدأ', onTap: () => Navigator.pop(ctx, days.round())),
+          ]),
+        ),
+      ),
+    );
+    if (picked != null) await _start(picked);
+  }
+
 }
 
 /// Choose the niyyah of a khatma. Returns '' for none, null if dismissed.
@@ -485,11 +522,11 @@ class KhatmaCard extends StatelessWidget {
                   onTap: onContinue,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(color: SK.candle, borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(color: skyAccent().withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999), border: Border.all(color: skyAccent().withValues(alpha: 0.7))),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text(fin ? 'احتفل وادعُ' : 'كمّل وردك', style: SK.t(13, w: FontWeight.w600, c: SK.ink)),
+                      Text(fin ? 'احتفل وادعُ' : 'كمّل وردك', style: SK.t(13, w: FontWeight.w600, c: skyAccent())),
                       const SizedBox(width: 4),
-                      const Ico('fwd', size: 13, color: SK.ink),
+                      Ico('fwd', size: 13, color: skyAccent()),
                     ]),
                   ),
                 ),
@@ -621,6 +658,42 @@ class _ZakatScreenState extends State<ZakatScreen> {
   final cash = TextEditingController(), gold = TextEditingController(), goldPrice = TextEditingController(), debts = TextEditingController();
   double v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '')) ?? 0;
 
+  // the gold price comes by itself: the last one saved shows at once, «تحديث» brings today's
+  late final String currency = Gold.currencyAt(Settings.I.lat, Settings.I.lng);
+  String? updated; // when the price was last brought
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Store.get('zakat.gold', null).then((m) {
+      if (m is Map && m['c'] == currency && mounted && goldPrice.text.isEmpty) {
+        setState(() {
+          goldPrice.text = (m['p'] as num).toStringAsFixed(2);
+          updated = m['d'] as String?;
+        });
+      }
+      _refresh();
+    });
+  }
+
+  Future<void> _refresh() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final p = await Gold.gramPrice(currency);
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (p != null) {
+        final now = DateTime.now();
+        goldPrice.text = p.toStringAsFixed(2);
+        updated = '${now.day}/${now.month} ${fmtTime(now)}';
+        Store.put('zakat.gold', {'c': currency, 'p': p, 'd': updated});
+      }
+    });
+    if (p == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('مفيش نت دلوقتي، اكتب السعر بإيدك أو جرّب تاني', style: SK.t(13))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final price = v(goldPrice);
@@ -639,7 +712,18 @@ class _ZakatScreenState extends State<ZakatScreen> {
       title: 'حاسبة الزكاة',
       image: 'assets/bg/dhuhr.jpg',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        field('سعر جرام الذهب عيار 24 النهارده', goldPrice),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: field('سعر جرام الذهب عيار 24 (${Gold.names[currency] ?? currency})', goldPrice)),
+          const SizedBox(width: 8),
+          SizedBox(width: 96, child: GlassPill(label: busy ? '…' : 'تحديث', height: 58, onTap: busy ? null : _refresh)),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
+          child: Text(
+            updated == null ? 'بنجيب السعر العالمي بعملة بلدك…' : 'السعر العالمي بعملة بلدك، آخر تحديث $updated. تقدر تعدّله بسعر الصاغة عندك',
+            style: SK.t(11.5, c: SK.text3, h: 1.5),
+          ),
+        ),
         field('الفلوس (كاش وبنك وأسهم للتجارة)', cash),
         field('الذهب اللي عندك بالجرام (عيار 24)', gold),
         field('ديون عليك مستحقة', debts),
@@ -717,7 +801,7 @@ class _SadaqaScreenState extends State<SadaqaScreen> {
   }
 }
 
-/// ١ صفحة واحدة · ٢ صفحتين · ٣–١٠ صفحات · ١١+ صفحة
+/// 1 صفحة واحدة · 2 صفحتين · 3–10 صفحات · 11+ صفحة
 String pagesAr(int n) => switch (n) {
       1 => 'صفحة واحدة',
       2 => 'صفحتين',

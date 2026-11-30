@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,6 +25,43 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
   Prayer get p => Prayer.values.firstWhere((e) => e.name == widget.prayer, orElse: () => Prayer.maghrib);
 
+  // Nobody has to be there: once the adhan ends, the screen waits a little and hands the phone back
+  // to its lock screen and sleep timer; the adhan notification stays to be seen later. A hard cap
+  // covers the looping Fajr challenge too.
+  Timer? _watch;
+  int _quietFor = 0, _ticks = 0;
+  static const _tick = Duration(seconds: 3);
+
+  @override
+  void initState() {
+    super.initState();
+    _watch = Timer.periodic(_tick, (_) async {
+      _ticks++;
+      final on = await AdhanNative.playing();
+      if (!mounted) return;
+      if (on != playing) setState(() => playing = on);
+      _quietFor = on ? 0 : _quietFor + 1;
+      // 15 s after it shows, the screen goes dark (the adhan keeps calling, the notification stays);
+      // if the phone was in use (unlocked) it stays until the adhan ends, then ~20 s
+      if (_ticks == 5) AdhanNative.release(away: true, ifLocked: true);
+      if (_quietFor >= 7 || _ticks >= 200) _leave();
+    });
+  }
+
+  Future<void> _leave() async {
+    _watch?.cancel();
+    if (_ticks >= 200) await AdhanNative.stop();
+    await AdhanNative.release(away: true);
+    if (mounted) Navigator.maybePop(context);
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    AdhanNative.release();
+    super.dispose();
+  }
+
   Future<void> _silence() async {
     await AdhanNative.stop();
     try {
@@ -35,8 +74,35 @@ class _AdhanScreenState extends State<AdhanScreen> {
   }
 
   Future<void> _stop() async {
+    if (!await _solved()) return;
     await _silence();
     if (mounted) Navigator.pop(context);
+  }
+
+  /// «تحدّي الفجر»: while the Fajr adhan calls, stopping it takes a small sum (to be really awake).
+  Future<bool> _solved() async {
+    if (!(playing && p == Prayer.fajr && Settings.I.fajrChallenge)) return true;
+    final r = DateTime.now().microsecond;
+    final x = 12 + r % 37, y = 7 + (r ~/ 37) % 29;
+    final ctl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SK.plum,
+        title: Text('صحصح الأول', style: SK.t(18)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('$x + $y = ؟', textDirection: TextDirection.ltr, style: SK.t(34, w: FontWeight.w300)),
+          TextField(controller: ctl, autofocus: true, keyboardType: TextInputType.number, textAlign: TextAlign.center, style: SK.t(22)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('لسه', style: SK.t(14, c: SK.text3))),
+          TextButton(onPressed: () => Navigator.pop(ctx, int.tryParse(ctl.text.trim()) == x + y), child: Text('تمام', style: SK.t(15, c: SK.candle))),
+        ],
+      ),
+    );
+    if (ok != true && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('مش مظبوطة، جرّب تاني', style: SK.t(13))));
+    return ok == true;
   }
 
   @override
@@ -76,16 +142,19 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 Expanded(child: PearlButton(playing ? 'إيقاف' : 'تمام', onTap: _stop)),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: GlassButton('صلّيت', onTap: () {
+                  child: GlassButton('صلّيت', onTap: () async {
                     HapticFeedback.mediumImpact();
+                    if (!await _solved()) return;
                     Settings.I.markPrayed(p.name, true);
-                    _stop();
+                    await _silence();
+                    if (context.mounted) Navigator.pop(context);
                   }),
                 ),
               ]),
               const SizedBox(height: 10),
               TextButton(
                 onPressed: () async {
+                  if (!await _solved()) return;
                   await _silence();
                   if (!context.mounted) return;
                   Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => AdhkarReader(chapter: chapters.firstWhere((c) => c.title == 'الأذكار بعد السلام'))));

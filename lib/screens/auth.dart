@@ -51,20 +51,20 @@ class GoogleButton extends StatelessWidget {
         height: 52,
         width: double.infinity,
         child: FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: SK.pearl, foregroundColor: SK.ink, shape: const StadiumBorder()),
+          style: FilledButton.styleFrom(backgroundColor: kGlassOn, foregroundColor: SK.pearl, side: const BorderSide(color: kGlassOnEdge), shape: const StadiumBorder()),
           onPressed: busy ? null : onTap,
           child: busy
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: SK.ink))
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: SK.pearl))
               : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Container(
                     width: 24,
                     height: 24,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: SK.ink.withValues(alpha: 0.15))),
+                    decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withValues(alpha: 0.3)), color: Colors.white),
                     child: Text('G', style: SK.t(14, w: FontWeight.w700, c: const Color(0xFF4285F4))),
                   ),
                   const SizedBox(width: 10),
-                  Text('كمّل بحساب Google', style: SK.t(15.5, w: FontWeight.w500, c: SK.ink)),
+                  Text('كمّل بحساب Google', style: SK.t(15.5, w: FontWeight.w500)),
                 ]),
         ),
       );
@@ -79,7 +79,7 @@ class AuthPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Account.I,
-      builder: (_, __) => Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+      builder: (_, _) => Column(crossAxisAlignment: CrossAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
         Text('حساب اختياري', textAlign: TextAlign.center, style: SK.t(28, w: FontWeight.w200)),
         const SizedBox(height: 10),
         Text('الحساب بس عشان سجلّك يتحفظ وينتقل معاك لأي موبايل.\nكل حاجة شغالة من غيره.', textAlign: TextAlign.center, style: SK.t(14, c: SK.text2, h: 1.7)),

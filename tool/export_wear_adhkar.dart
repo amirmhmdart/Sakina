@@ -3,7 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../lib/data/adhkar.dart';
+import 'package:sakina/data/adhkar.dart';
 
 void main() {
   const want = ['أذكار الصباح', 'أذكار المساء', 'أذكار النوم', 'الأذكار بعد السلام', 'دعاء الكرب', 'الهم والحزن'];
