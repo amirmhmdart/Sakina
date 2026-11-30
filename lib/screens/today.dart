@@ -12,6 +12,7 @@ import '../data/quran.dart' show arabicDigits, Quran, Surah;
 import '../widgets/quran_text.dart';
 import '../data/settings.dart';
 import '../services/notify.dart';
+import '../services/wear.dart';
 import '../widgets/sky_scenes.dart';
 import '../widgets/live_sky.dart';
 import '../theme.dart';
@@ -132,6 +133,7 @@ class _TodayTabState extends State<TodayTab> {
           onTap: () {
             HapticFeedback.selectionClick();
             Sky.next();
+            Wear.sync();
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               duration: const Duration(seconds: 3),

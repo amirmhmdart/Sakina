@@ -50,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -118,19 +120,36 @@ fun Splash(done: () -> Unit) {
         // the first frames go to loading fonts and the sky; start the clock once something is on screen
         repeat(3) { androidx.compose.runtime.withFrameNanos { } }
         launch { glow.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
-        a.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-        delay(600)
-        a.animateTo(0f, tween(250))
+        a.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        delay(500)
         done()
     }
-    Sky(P.isha, dim = 0.5f) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(170.dp).alpha(glow.value * 0.9f).background(Brush.radialGradient(listOf(SK.candle.copy(alpha = 0.38f), Color.Transparent)), CircleShape))
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(a.value).scale(0.92f + 0.08f * a.value)) {
-                Image(painterResource(R.drawable.logo), null, Modifier.width(150.dp), colorFilter = ColorFilter.tint(SK.lilacSoft))
-                Spacer(Modifier.height(6.dp))
-                T("S A K I N A", 11.sp, color = SK.lilac, weight = FontWeight.Normal)
-            }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0E0816)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(170.dp).alpha(glow.value * 0.5f).background(Brush.radialGradient(listOf(SK.lilac.copy(alpha = 0.22f), Color.Transparent)), CircleShape))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // the white logo rises out of nothing: a soft edge of light climbs through it (a mask)
+            val f = a.value
+            Image(
+                painterResource(R.drawable.logo), null,
+                Modifier.width(140.dp)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; scaleX = 1.04f - 0.04f * f; scaleY = scaleX }
+                    .drawWithContent {
+                        drawContent()
+                        val edge = 1.25f - 1.6f * f
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                (edge).coerceIn(0f, 1f) to Color.Transparent,
+                                (edge + 0.35f).coerceIn(0f, 1f) to Color.White,
+                                1f to Color.White,
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                        )
+                    },
+                colorFilter = ColorFilter.tint(Color.White),
+            )
+            Spacer(Modifier.height(6.dp))
+            T("S A K I N A", 10.sp, color = Color.White.copy(alpha = 0.7f * f), weight = FontWeight.Normal)
         }
     }
 }
@@ -183,16 +202,13 @@ fun App() {
 fun Home(tick: Long) {
     val ctx = LocalContext.current
     val (next, _) = Store.next(ctx, tick)
-    Sky(next.p, dim = 0.2f) {
+    Sky(next.p, dim = 0.12f) {
         Column(Modifier.fillMaxSize().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T(dateLabel(), 14.sp, color = SK.text2)
             Spacer(Modifier.height(2.dp))
             T(next.label, 20.sp, color = SK.candle)
             T(clock(next.at), 54.sp, weight = FontWeight.ExtraLight, lineHeight = 56.sp)
             Box(Modifier.glass(18.dp).padding(horizontal = 14.dp, vertical = 4.dp)) { T(inLabel(next.at, tick), 15.sp) }
-            Spacer(Modifier.height(3.dp))
-            // today at a glance, in words (the dots collided with the page dots on a real Watch6)
-            T("صلّيت ${Store.prayedCount(ctx)} من 5", 14.sp, color = SK.candle)
             if (!Store.hasPhoneState(ctx)) {
                 Spacer(Modifier.height(6.dp))
                 T("افتح سكينة على الموبايل مرة", 14.sp, color = SK.text2)
@@ -211,9 +227,10 @@ fun Prayers(tick: Long) {
     val (next, _) = Store.next(ctx, tick)
     // open centred on the next prayer (item 0 is the title)
     val state = rememberScalingLazyListState(initialCenterItemIndex = (slots.indexOfFirst { it.p == next.p && it.at == next.at }.takeIf { it >= 0 } ?: 4) + 1)
-    Sky(P.isha, dim = 0.62f) {
+    Sky(P.isha, dim = 0.3f) {
         ScalingLazyColumn(Modifier.fillMaxSize(), state = state, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 26.dp)) {
-            item { T("صلوات النهارده", 15.sp, color = SK.candle) }
+            // the day's count is the title: the one number this page is for
+            item { T("صلّيت ${Store.prayedCount(ctx)} من 5", 16.sp, color = SK.candle) }
             for (s in slots) item(key = "${s.p}$version") {
                 val done = Store.prayed(ctx, s.p)
                 val isNext = s.p == next.p && s.at == next.at
@@ -235,7 +252,7 @@ fun Prayers(tick: Long) {
                     // right to left: the name, then the time, then the check on the far side
                     T(s.label, 18.sp, weight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    T(clock(s.at), 16.sp, color = SK.text2)
+                    T(clock(s.at), 17.sp, color = if (isNext) SK.candle else SK.pearl)
                     Spacer(Modifier.width(10.dp))
                     Check(done)
                 }
@@ -290,7 +307,7 @@ fun Tasbih(active: Boolean) {
         Store.setTasbih(ctx, n, 1)
         haptic.performHapticFeedback(if (crossed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
     }
-    Sky(P.isha, dim = 0.72f) {
+    Sky(P.isha, dim = 0.35f) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -333,7 +350,7 @@ fun AdhkarList(open: (Int) -> Unit) {
     val hour = java.time.LocalTime.now().hour
     // the chapter whose time it is gets the candle: morning before noon, evening from asr on, sleep at night
     val now = when { hour in 4..11 -> 0; hour in 14..19 -> 1; else -> 2 }
-    Sky(P.isha, dim = 0.62f) {
+    Sky(P.isha, dim = 0.3f) {
         ScalingLazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 26.dp)) {
             item { T("الأذكار", 16.sp, color = SK.candle) }
             for ((i, c) in list.withIndex()) item {
@@ -360,7 +377,7 @@ fun DhikrReader(index: Int, close: () -> Unit) {
     val d = c.items[i]
     val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
     LaunchedEffect(i) { state.scrollToItem(0) }
-    Sky(P.fajr, dim = 0.8f) {
+    Sky(P.fajr, dim = 0.45f) {
         Box(Modifier.fillMaxSize()) {
             EdgeRing(if (d.count <= 1) (if (count >= 1) 1f else 0f) else count.toFloat() / d.count)
             // tap anywhere counts; the bezel scrolls long adhkar
@@ -416,7 +433,7 @@ fun QiblaPage(active: Boolean) {
     LaunchedEffect(aligned) { if (aligned && !was) haptic.performHapticFeedback(HapticFeedbackType.LongPress); was = aligned }
     val rot by animateFloatAsState(-h, label = "r")
 
-    Sky(P.isha, dim = 0.5f) {
+    Sky(P.isha, dim = 0.25f) {
         Canvas(Modifier.fillMaxSize().padding(12.dp)) {
             val r = size.minDimension / 2
             val c = Offset(size.width / 2, size.height / 2)
@@ -460,6 +477,9 @@ class AdhanActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val p = runCatching { P.valueOf(intent.getStringExtra("p") ?: "") }.getOrDefault(P.maghrib)
+        // like the phone: the adhan screen leaves by itself after 15 s (the notification stays), so the
+        // watch goes back to its face and its battery
+        window.decorView.postDelayed({ if (!isFinishing) finish() }, 15_000)
         setContent { Rtl {
             val ctx = LocalContext.current
             val slot = Store.today(ctx).firstOrNull { it.p == p }
@@ -478,6 +498,7 @@ class AdhanActivity : ComponentActivity() {
                     Spacer(Modifier.height(6.dp))
                     Pill("إيقاف") {
                         ctx.getSystemService(android.app.NotificationManager::class.java).cancel(AdhanAlarm.NOTE)
+                        PhoneLink.stopPhoneAdhan(ctx)
                         finish()
                     }
                     Spacer(Modifier.height(22.dp))

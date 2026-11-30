@@ -17,8 +17,8 @@ android {
         applicationId = "app.sakina.app"
         minSdk = 30 // Wear OS 3: Galaxy Watch4 and newer, Pixel Watch, every current Wear OS watch
         targetSdk = 34
-        versionCode = 100016 // phone 1.0.0+16, offset so Play can hold both
-        versionName = "1.0.0"
+        versionCode = 100020 // phone 1.0.3+20, offset so Play can hold both
+        versionName = "1.0.3"
     }
 
     lint {

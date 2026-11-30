@@ -57,6 +57,9 @@ class PhoneLink : WearableListenerService() {
 
         fun sendPrayed(ctx: Context, p: P) = send(ctx, PRAYED, p.name)
 
+        /** «إيقاف» on the wrist stops the phone's adhan as well. */
+        fun stopPhoneAdhan(ctx: Context) = send(ctx, "/sakina/stop", "")
+
         /** Asks the phone to resend its state, and reads the last one the Data Layer kept. */
         fun hello(ctx: Context) {
             scope.launch {

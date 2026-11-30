@@ -7,6 +7,7 @@ import '../data/settings.dart';
 import '../services/audio.dart';
 import '../services/location.dart';
 import '../services/notify.dart';
+import '../services/wear.dart';
 import '../services/side.dart';
 import '../services/updates.dart' show kPlayStore;
 import '../theme.dart';
@@ -845,6 +846,7 @@ class _CustomizeSettingsState extends State<CustomizeSettings> {
   void _set(VoidCallback f) {
     setState(f);
     Settings.I.save();
+    Wear.sync(); // the watch shows the same sky
   }
 
   /// «سمايا»: the owner's own sky, one painting of the 20 for each main page.

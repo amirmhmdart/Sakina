@@ -10,6 +10,14 @@
 > **نسخة ⁦1.0.3⁩**: متاحة دلوقتي. قريبًا على Google Play. اللي مسطّب نسخة قديمة هيوصله التحديث جوه الأبلكيشن.
 > [نزّل آخر نسخة من صفحة الـ Releases](https://github.com/amirmhmdart/Sakina/releases)
 
+## الجديد في 1.0.3
+
+- **مصحف المدينة** بخط المصحف المطبوع في كل القرآن: السورة لتحت والسور القصيرة ورا بعض، أو صفحات زي الورقي. كبّر الخط على مزاجك، ونزّل المصحف كله عشان يفتح من غير نت.
+- **الأذان أهدى**: الشاشة بتطفي لوحدها بعد 15 ثانية، ووقّفه بزرار الصوت أو اقلب الموبايل، ولكل صلاة مؤذن ودرجة صوت. و«إيقاف» على الساعة بيوقّف الموبايل كمان.
+- **شكل جديد**: 20 لوحة للسما بألوان بتمشي معاها، وزجاج في كل حتة، و«سمايا»، والويدجتس والساعة بنفس اللوحات.
+- **مكانك بالظبط**: اسم منطقتك، والمواقيت بتتظبط لوحدها لو اتنقلت.
+- **الساعة أوضح**: خلفيات هادية من غير شموس، وكلام أكبر، وبتاخد السما من الموبايل.
+
 ## فيه إيه
 
 - **20 لوحة مرسومة للسما** في 4 عائلات (الفجر، النهار، المغرب، الليل) بتمشي مع وقتك، وألوان الأبلكيشن بتمشي معاها، وزجاج هادي في كل حتة. أو «سمايا»: تختار لوحة لكل صفحة.
@@ -80,7 +88,7 @@
 ```bash
 adb pair <IP>:<pairing-port> <code>
 adb connect <IP>:<port>
-adb install Sakina-0.9.2-beta-watch.apk
+adb install Sakina-1.0.3-watch.apk
 ```
 
 <div dir="rtl">
@@ -133,7 +141,7 @@ adb install Sakina-0.9.2-beta-watch.apk
 ### Install
 
 - **Phone**: download `Sakina-…-phone.apk` from [Releases](https://github.com/amirmhmdart/Sakina/releases) and open it. Updates install over the previous version and keep your data.
-- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-0.9.2-beta-watch.apk`.
+- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-1.0.3-watch.apk`.
 
 ### Build
 

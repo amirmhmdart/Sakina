@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../data/prayer.dart';
 import '../data/settings.dart';
+import '../widgets/sky_scenes.dart';
 import 'notify.dart';
 
 /// The bridge to Sakina on the watch (Wearable Data Layer, in MainActivity / WearSync.kt).
@@ -48,6 +49,8 @@ class Wear {
       'prayed': s.prayedToday,
       'upcoming': [for (final e in Notify.upcoming(30)) {'p': e.$1.name, 'n': prayerLabel(e.$1, e.$2), 't': e.$2.millisecondsSinceEpoch}],
       'qibla': PrayerEngine.qibla(),
+      // the same sky on the wrist: the family fixed on the phone (-1 follows the time; «سمايا» → its Today painting's family)
+      'family': s.skyScene >= 1 && s.skyScene <= 4 ? s.skyScene - 1 : (s.skyScene == 5 ? SkyScene.families.indexWhere((f) => f.$2.contains(s.myPaintings[0])) : -1),
     };
   }
 

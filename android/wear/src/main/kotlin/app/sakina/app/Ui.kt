@@ -37,8 +37,9 @@ object SK {
     val lilac = Color(0xFFC9B6FF)
     val lilacSoft = Color(0xFFE2D6FF)
     val candle = Color(0xFFFFC48A)
-    val text2 = Color(0xB8F5F1FA)
-    val text3 = Color(0x9EF5F1FA)
+    // brighter than the phone's: a watch is read at a glance, outdoors, at arm's length
+    val text2 = Color(0xE6F5F1FA)
+    val text3 = Color(0xC4F5F1FA)
 
     val plex = FontFamily(
         Font(R.font.plex_extralight, FontWeight.ExtraLight),
@@ -69,7 +70,9 @@ fun T(
 @Composable
 fun Sky(p: P?, dim: Float = 0.2f, content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize().background(SK.bg)) {
     if (p != null) {
-        val res = when (p) {
+        // the same sky as the phone: a family the owner fixed there, or the painting of this prayer
+        val fam = Store.family(androidx.compose.ui.platform.LocalContext.current)
+        val res = if (fam in 0..3) listOf(R.drawable.sky_fajr, R.drawable.sky_dhuhr, R.drawable.sky_maghrib, R.drawable.sky_isha)[fam] else when (p) {
             P.fajr -> R.drawable.sky_fajr
             P.dhuhr -> R.drawable.sky_dhuhr
             P.asr -> R.drawable.sky_asr
@@ -78,7 +81,7 @@ fun Sky(p: P?, dim: Float = 0.2f, content: @Composable BoxScope.() -> Unit) = Bo
         }
         Image(painterResource(res), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(SK.bg.copy(alpha = dim)))
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to SK.bg.copy(alpha = 0.35f), 0.55f to SK.bg.copy(alpha = 0.15f), 0.75f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to SK.bg.copy(alpha = 0.55f), 0.6f to SK.bg.copy(alpha = 0.25f), 0.8f to Color.Transparent, 1f to SK.bg.copy(alpha = 0.35f))))
     }
     content()
 }

@@ -54,6 +54,8 @@ class WearListener : WearableListenerService() {
     override fun onMessageReceived(e: MessageEvent) {
         when (e.path) {
             WearSync.PRAYED -> Adhan.inbox(this, "prayed", String(e.data))
+            // «إيقاف» on the watch: the phone's adhan stops too (not the Fajr challenge, which wants the sum)
+            "/sakina/stop" -> if (!AdhanService.challengeOn) stopService(android.content.Intent(this, AdhanService::class.java))
             WearSync.HELLO -> getSharedPreferences(Adhan.PREFS, MODE_PRIVATE).getString("wear_state", null)?.let { WearSync.send(this, it) }
         }
     }

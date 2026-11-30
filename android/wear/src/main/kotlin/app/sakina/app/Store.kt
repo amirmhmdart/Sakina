@@ -132,6 +132,9 @@ object Store {
     }
 
     /** Whether this prayer rings an adhan on the phone (mode 2 or 3). */
+    /** The phone's sky family (0 dawn, 1 day, 2 sunset, 3 night), or -1 to follow the time. */
+    fun family(ctx: Context): Int = state(ctx).optInt("family", -1)
+
     fun adhanOn(ctx: Context, p: P): Boolean = (state(ctx).optJSONObject("alerts")?.optInt(p.name, 3) ?: 3) >= 2
 
     fun qibla(ctx: Context): Double {
