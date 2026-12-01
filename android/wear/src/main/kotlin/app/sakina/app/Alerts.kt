@@ -173,7 +173,9 @@ class ReminderActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val at = intent.getLongExtra("at", 0)
         val k = intent.getStringExtra("k")
+        // the phone's planned reminder, or (a «جرّب» test) the one carried in the intent
         val item = Store.items(this).firstOrNull { it.at == at && it.k == k }
+            ?: intent.getStringExtra("title")?.let { Item(k ?: "", at, it, intent.getStringExtra("body") ?: "", intent.getStringExtra("big"), intent.getStringExtra("pl") ?: "") }
         if (item == null) { finish(); return }
         window.decorView.postDelayed({ if (!isFinishing) finish() }, 45_000)
         setContent { Rtl { ReminderScreen(item) { finish() } } }
@@ -304,6 +306,11 @@ fun AlertsPage() {
             item(key = "iq$v") { Toggle("الإقامة", "", Store.on(ctx, "iqama")) { flip("iqama") } }
             item(key = "ad$v") { Toggle("الأذكار", "الصباح والمساء", Store.on(ctx, "adhkar")) { flip("adhkar") } }
             item(key = "more$v") { Toggle("باقي التذكيرات", "الكهف، الورد، المناسبات", Store.on(ctx, "more")) { flip("more") } }
+            item { Head("جرّب") }
+            item { Toggle("جرّب الأذان", "بعد 10 ثواني · اقفل الشاشة", null) { AdhanAlarm.test(ctx, "adhan", 10_000) } }
+            item { Toggle("جرّب قبل الأذان", "دلوقتي", null) { AdhanAlarm.test(ctx, "pre") } }
+            item { Toggle("جرّب الإقامة", "دلوقتي", null) { AdhanAlarm.test(ctx, "iqama") } }
+            item { Toggle("جرّب الأذكار", "دلوقتي", null) { AdhanAlarm.test(ctx, "morning") } }
             item { T("المواعيد نفسها من إعدادات سكينة على الموبايل", 13.sp, color = SK.text3, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp)) }
         }
     }

@@ -58,6 +58,16 @@ class Wear {
     };
   }
 
+  /// «جرّب تنبيهات الساعة»: the watch shows its own alert of [kind] now (adhan, pre, iqama, morning).
+  /// Returns whether Sakina's watch app was seen last time we looked.
+  static Future<bool> test(String kind) async {
+    try {
+      return await _ch.invokeMethod<bool>('test', {'kind': kind}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> sync() async {
     try {
       await _ch.invokeMethod('sync', {'json': jsonEncode(state())});

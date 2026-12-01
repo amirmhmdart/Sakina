@@ -13,9 +13,6 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
  * Everything that reaches the wrist, on time, from the watch itself (so it works away from the phone):
@@ -28,18 +25,14 @@ class AdhanAlarm : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             FIRE -> {
+                // ring right away, inside onReceive: the watch suspends (and One UI freezes idle apps) within
+                // a second, so anything left for later never ran. [Store.alerted] keeps the phone's message
+                // from ringing it twice.
                 val p = runCatching { P.valueOf(intent.getStringExtra("p") ?: "") }.getOrNull()
-                val done = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        // give the phone's own message a moment, then ring anyway: a lost message must never
-                        // leave the wrist silent
-                        kotlinx.coroutines.delay(2500)
-                        if (p != null) alert(ctx, p)
-                    } finally {
-                        PhoneLink.refresh(ctx)
-                        done.finish()
-                    }
+                try {
+                    if (p != null) alert(ctx, p, test = intent.getBooleanExtra("test", false))
+                } finally {
+                    PhoneLink.refresh(ctx)
                 }
             }
             REMIND -> {
@@ -48,6 +41,7 @@ class AdhanAlarm : BroadcastReceiver() {
                 Store.items(ctx).firstOrNull { it.at == at && it.k == k }?.let { remind(ctx, it) }
                 arm(ctx)
             }
+            TEST -> test(ctx, intent.getStringExtra("k") ?: "adhan")
             else -> arm(ctx)
         }
     }
@@ -55,6 +49,7 @@ class AdhanAlarm : BroadcastReceiver() {
     companion object {
         const val FIRE = "app.sakina.app.WATCH_ADHAN"
         const val REMIND = "app.sakina.app.WATCH_REMIND"
+        const val TEST = "app.sakina.app.WATCH_TEST"
         private const val CH = "adhan_wrist2"
         private const val CH_SOFT = "reminders_wrist"
         const val NOTE = 77
@@ -109,14 +104,36 @@ class AdhanAlarm : BroadcastReceiver() {
             })
         }
 
+        /**
+         * «جرّب»: an alert of [kind] (adhan, pre, iqama, morning, evening) exactly as it comes, for the next
+         * prayer. [inMs] > 0 sets a real exact alarm (screen off is fine), the way the adhan itself arrives.
+         */
+        fun test(ctx: Context, kind: String, inMs: Long = 0) {
+            if (inMs > 0) {
+                val pi = PendingIntent.getBroadcast(ctx, 4420, Intent(ctx, AdhanAlarm::class.java).setAction(TEST).putExtra("k", kind), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val am = ctx.getSystemService(AlarmManager::class.java)
+                runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + inMs, pi) }
+                return
+            }
+            val next = Store.next(ctx).first
+            val now = System.currentTimeMillis()
+            when (kind) {
+                "adhan" -> alert(ctx, next.p, test = true)
+                "pre" -> remind(ctx, Item("pre", next.at - 10 * 60_000, "${next.label} بعد 10 دقايق", "الأذان ${clock(next.at)}", null, "pre:${next.p.name}"), test = true)
+                "iqama" -> remind(ctx, Item("iqama", now, "إقامة صلاة ${next.label}", "قوموا إلى الصلاة", null, "iqama:${next.p.name}"), test = true)
+                "evening" -> remind(ctx, Item("evening", now, "أذكار المساء", "قبل المغرب، دقايق مع ذكر الله", null, "adhkar:evening"), test = true)
+                else -> remind(ctx, Item("morning", now, "أذكار الصباح", "ابدأ يومك بذكر الله", null, "adhkar:morning"), test = true)
+            }
+        }
+
         /** The adhan on the wrist. */
-        fun alert(ctx: Context, p: P) {
-            if (Store.alerted(ctx, "${Store.today()}_${p.name}")) return
+        fun alert(ctx: Context, p: P, test: Boolean = false) {
+            if (!test && Store.alerted(ctx, "${Store.today()}_${p.name}")) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
             channels(nm)
             val slot = Store.today(ctx).firstOrNull { it.p == p }
             // muted on the phone, or a «tone» prayer: a quiet alert (no screen, no sound, a soft pulse)
-            val quiet = (slot != null && Store.mutedAt(ctx, slot.at)) || Store.mode(ctx, p) < 2
+            val quiet = !test && ((slot != null && Store.mutedAt(ctx, slot.at)) || Store.mode(ctx, p) < 2)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val sound = !quiet && Store.on(ctx, "s_sound")
             val open = PendingIntent.getActivity(ctx, 4402, Intent(ctx, AdhanActivity::class.java).putExtra("p", p.name).putExtra("sound", sound).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
@@ -137,16 +154,19 @@ class AdhanAlarm : BroadcastReceiver() {
         }
 
         /** A reminder of the day: a heads-up note and its own pulse; the screen opens on a tap. */
-        fun remind(ctx: Context, i: Item) {
-            if (!Store.on(ctx, i.group)) return
-            if (Store.alerted(ctx, "${i.k}_${i.at}")) return
-            // «صلّيت» already: no iqama or «before the time ends» for that prayer
+        fun remind(ctx: Context, i: Item, test: Boolean = false) {
             val p = i.prayer
-            if (p != null && (i.k == "iqama" || i.k == "end") && Store.prayed(ctx, p)) return
+            if (!test) {
+                if (!Store.on(ctx, i.group)) return
+                if (Store.alerted(ctx, "${i.k}_${i.at}")) return
+                // «صلّيت» already: no iqama or «before the time ends» for that prayer
+                if (p != null && (i.k == "iqama" || i.k == "end") && Store.prayed(ctx, p)) return
+            }
             val nm = ctx.getSystemService(NotificationManager::class.java)
             channels(nm)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val open = PendingIntent.getActivity(ctx, 4404, Intent(ctx, ReminderActivity::class.java).putExtra("at", i.at).putExtra("k", i.k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
+            val open = PendingIntent.getActivity(ctx, 4404, Intent(ctx, ReminderActivity::class.java).putExtra("at", i.at).putExtra("k", i.k)
+                .putExtra("title", i.title).putExtra("body", i.body).putExtra("big", i.big).putExtra("pl", i.payload).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
             val b = Notification.Builder(ctx, CH_SOFT)
                 .setSmallIcon(R.drawable.ic_stat_sakina)
                 .setContentTitle(i.title)
@@ -164,7 +184,7 @@ class AdhanAlarm : BroadcastReceiver() {
             }
             nm.notify(NOTE_SOFT, b.build())
             // Do Not Disturb and bedtime keep reminders still (the adhan's pulse is an alarm and goes through)
-            if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) buzz(ctx, pulseOf(i.k), alarm = false)
+            if (test || nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) buzz(ctx, pulseOf(i.k), alarm = false)
         }
 
         fun buzz(ctx: Context, pulse: Pair<LongArray, IntArray>, alarm: Boolean) {

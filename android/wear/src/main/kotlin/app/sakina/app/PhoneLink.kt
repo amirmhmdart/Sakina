@@ -38,6 +38,9 @@ class PhoneLink : WearableListenerService() {
             // the phone's adhan is ringing: the watch shows its own alert (the phone keeps its notification on the phone)
             val p = runCatching { P.valueOf(String(e.data)) }.getOrNull() ?: return
             AdhanAlarm.alert(this, p)
+        } else if (e.path == TEST) {
+            // «جرّب تنبيهات الساعة» on the phone
+            AdhanAlarm.test(this, String(e.data))
         }
     }
 
@@ -46,6 +49,7 @@ class PhoneLink : WearableListenerService() {
         const val PRAYED = "/sakina/prayed"
         const val HELLO = "/sakina/hello"
         const val ADHAN = "/sakina/adhan"
+        const val TEST = "/sakina/test"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /** Tiles, complications and the watch's own adhan alarm follow the latest state. */

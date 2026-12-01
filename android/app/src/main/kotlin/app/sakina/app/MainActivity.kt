@@ -91,6 +91,7 @@ class MainActivity : FlutterActivity() {
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "sync" -> { WearSync.send(this, call.argument<String>("json") ?: "{}"); result.success(true) }
+                    "test" -> { WearSync.test(this, call.argument<String>("kind") ?: "adhan"); result.success(WearSync.watchApp(this)) }
                     else -> result.notImplemented()
                 }
             }

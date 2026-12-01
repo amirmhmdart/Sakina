@@ -838,6 +838,12 @@ class NotifyPreviewScreen extends StatelessWidget {
       ('wird', 'وِرد الختمة', 'لو لسه مخلّصتش ورد النهارده', 'book'),
       ('occasion', 'مناسبة', 'مثال: بكرة يوم عرفة', 'star'),
     ]),
+    ('على الساعة', [
+      ('watch:adhan', 'الأذان على الساعة', 'شاشة الأذان ونبضة التكبير', 'sound'),
+      ('watch:pre', 'قبل الأذان على الساعة', 'عدّاد لحد الأذان ونقرتين خفاف', 'alarm'),
+      ('watch:iqama', 'الإقامة على الساعة', '«صلّيت» و3 نقرات', 'mihrab'),
+      ('watch:morning', 'الأذكار على الساعة', 'أول الذكر و«اقرأ»', 'sun'),
+    ]),
     ('الصوت', [
       ('chime', 'بسملة فتح سكينة', 'المنشاوي · مش بتشتغل والموبايل صامت', 'sound'),
     ]),
@@ -859,9 +865,15 @@ class NotifyPreviewScreen extends StatelessWidget {
               InkWell(
                 onTap: () async {
                   HapticFeedback.selectionClick();
-                  await Notify.preview(id);
+                  var note = 'اتبعت: $name';
+                  if (id.startsWith('watch:')) {
+                    final seen = await Wear.test(id.substring(6));
+                    if (!seen) note = 'اتبعت للساعة. لو ماظهرش، اتأكد إن سكينة متسطّبة على الساعة وإنها متوصلة';
+                  } else {
+                    await Notify.preview(id);
+                  }
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, duration: const Duration(seconds: 2), content: Text('اتبعت: $name', style: SK.t(13))));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, duration: const Duration(seconds: 3), content: Text(note, style: SK.t(13))));
                 },
                 child: SizedBox(
                   height: 62,

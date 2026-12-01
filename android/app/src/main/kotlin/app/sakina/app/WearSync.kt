@@ -43,6 +43,15 @@ object WearSync {
         } catch (_: Exception) {}
     }
 
+    /** «جرّب تنبيهات الساعة»: the watch shows one of its alerts now (adhan, pre, iqama, morning). */
+    fun test(ctx: Context, kind: String) {
+        try {
+            Wearable.getNodeClient(ctx).connectedNodes.addOnSuccessListener { nodes ->
+                for (n in nodes) Wearable.getMessageClient(ctx).sendMessage(n.id, "/sakina/test", kind.toByteArray())
+            }
+        } catch (_: Exception) {}
+    }
+
     fun send(ctx: Context, json: String) {
         checkWatch(ctx)
         ctx.getSharedPreferences(Adhan.PREFS, Context.MODE_PRIVATE).edit().putString("wear_state", json).apply()
