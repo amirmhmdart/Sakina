@@ -134,3 +134,23 @@ Result: 5/5 saved · Codex session `01a232b3-fd6c-7f01-8c69-cfdba505cf61` · 20,
 
 ---
 
+### Batch b001_200448 · 2 items
+
+2026-12-01 18:04 UTC · Codex CLI (gpt-6-luna, effort low) · GPT Image via gen_batch.py · mode opaque · reference none
+
+1. `docs/day/raw/v5_fajr_a.png` · size landscape 1536x1024
+
+```text
+Minimal, quiet documentary photograph at dawn, colour-graded in a deep aubergine (#120A1C) and plum (#2A1740) palette with a soft cool lilac (#C9B6FF) light and one small warm candle-gold (#FFC48A) rim. A man sits on a prayer rug; the camera is on his left side. His LEFT forearm rests across his LEFT thigh, the back of his LEFT hand facing the camera, thumb on top, fingers relaxed and slightly curled over the knee; the wrist is naturally turned so the watch face tilts a little toward the camera at a gentle, natural angle (not flat-on). On his left wrist a Samsung Galaxy Watch9 in graphite: a cushion-shaped case (rounded square body) around a round display, a graphite sport band; the round screen completely black and off, one thin lilac highlight on the glass edge. Plain dark plum cotton galabeya sleeve. Real skin: pores, fine forearm hair, veins, knuckle creases, nails. One soft cool lilac dawn light from the right; the background falls into smooth deep aubergine darkness, lots of empty space on the right half of the frame. Shot on a Sony A7R V with a 90mm lens at f/2.8, ISO 1600, ultra sharp on the watch and hand, natural fine grain, real not stylised. No text, no logos, no face, no props, no lens flare, no glow, no CGI look.
+```
+
+2. `docs/day/raw/v5_fajr_b.png` · size landscape 1536x1024
+
+```text
+Minimal, quiet documentary photograph at dawn, colour-graded in a deep aubergine (#120A1C) and plum (#2A1740) palette with soft cool lilac (#C9B6FF) light and a small candle-gold (#FFC48A) rim. Close-up from the man's left side: his LEFT hand rests on his LEFT knee, back of the hand toward the camera, thumb on top, wrist slightly rotated so the watch face is angled about 30 degrees toward the camera, a natural relaxed pose. On his left wrist a Samsung Galaxy Watch9 in graphite: a cushion-shaped case (rounded square body) around a round display, graphite sport band; the round screen completely black and off. Plain dark plum cotton galabeya. Real skin with pores, fine hair, veins and knuckle creases. One soft cool lilac light from the right, smooth deep aubergine background with lots of empty space on the right half. Shot on a Sony A7R V, 90mm f/2.8, ISO 1600, ultra sharp on the watch, natural fine grain, real not stylised. No text, no logos, no face, no props, no lens flare, no glow, no CGI look.
+```
+
+Result: 2/2 saved · Codex session `01a232c7-dd3c-74e3-a0ef-9d9938c3f6c2` · 7,751 Codex tokens
+
+---
+
