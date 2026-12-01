@@ -60,3 +60,4 @@ app.*.map.json
 docs/day/raw/*.png
 docs/day/raw/prompts/.*
 PROMPT_LOG.md
+docs/day/raw/**/*.png

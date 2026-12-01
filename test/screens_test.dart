@@ -7,6 +7,7 @@ import 'package:sakina/data/adhkar.dart';
 import 'package:sakina/data/quran.dart';
 import 'package:sakina/data/settings.dart';
 import 'package:sakina/screens/about.dart';
+import 'package:sakina/screens/adhan_screen.dart';
 import 'package:sakina/screens/place_picker.dart';
 import 'package:sakina/screens/adhan_voices.dart';
 import 'package:sakina/screens/features.dart';
@@ -61,6 +62,9 @@ void main() {
     Settings.I.tourSeen = true;
     // SKY=<n>: render every screen under one sky (to see the app's colours follow it)
     GlassLook.style = int.tryParse(Platform.environment['GLASS'] ?? '') ?? 4;
+    // DIM=0.35: «تعتيم الخلفية», for marketing shots where every word must read
+    final dimEnv = double.tryParse(Platform.environment['DIM'] ?? '');
+    if (dimEnv != null) Settings.I.dim = dimEnv;
     final forced = int.tryParse(Platform.environment['SKY'] ?? '');
     if (forced != null) {
       Settings.I.skyScene = forced;
@@ -79,6 +83,7 @@ void main() {
 
   final screens = <String, Widget Function()>{
     'a_welcome': () => const OnboardingFlow(),
+    'x_adhan': () => const AdhanScreen(prayer: 'maghrib'),
     'b_today': () {
       if (Platform.environment['SKY'] == null) {
         Settings.I.skyScene = 0;
@@ -171,8 +176,10 @@ void main() {
     for (final s in screens.entries) {
       testWidgets('${s.key}_${sz.key}', (tester) async {
         final tallShots = {'w_notify': 2050.0, 'a_welcome': 915.0};
-        tester.view.physicalSize = (tallShots.containsKey(s.key) && sz.key == 'L' ? Size(412, tallShots[s.key]!) : sz.value) * 2;
-        tester.view.devicePixelRatio = 2;
+        // DPR=3 for sharper marketing shots
+        final dpr = double.tryParse(Platform.environment['DPR'] ?? '') ?? 2;
+        tester.view.physicalSize = (tallShots.containsKey(s.key) && sz.key == 'L' ? Size(412, tallShots[s.key]!) : sz.value) * dpr;
+        tester.view.devicePixelRatio = dpr;
         // a real phone: status bar on top, the system's navigation bar at the bottom (the safe zones)
         tester.view.padding = const FakeViewPadding(top: 56, bottom: 96);
         tester.view.viewPadding = const FakeViewPadding(top: 56, bottom: 96);

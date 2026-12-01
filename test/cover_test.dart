@@ -145,8 +145,8 @@ Widget _copy(Uint8List logo, {double logoW = 112, String? body, Widget? extra, d
     ]);
 
 Future<void> _shoot(WidgetTester tester, String plate, String out, Widget Function(Uint8List logo) over) async {
-  tester.view.physicalSize = const Size(1920, 1080);
-  tester.view.devicePixelRatio = 2;
+  tester.view.physicalSize = const Size(3840, 2160);
+  tester.view.devicePixelRatio = 4;
   await tester.runAsync(_fonts);
   final bg = File('docs/day/raw/$plate').readAsBytesSync();
   final logo = File('assets/brand/logo.png').readAsBytesSync();
@@ -173,36 +173,47 @@ Future<void> _shoot(WidgetTester tester, String plate, String out, Widget Functi
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('../docs/$out'));
 }
 
-const _body = 'مواقيت مظبوطة، ومصحف بخط المدينة، وأذكار كل واحد فيها بمصدره. من غير إعلانات، ومن غير تتبّع.';
+const _body = 'مواقيت بالدقيقة بتتحسب على جهازك،\nومصحف المدينة صفحة صفحة، وأذكار كل يوم.';
+
+/// A small watch glyph (band, case, face): the same one the old cover used.
+Widget _watchGlyph() => SizedBox(
+      width: 20,
+      height: 26,
+      child: Stack(alignment: Alignment.center, children: [
+        Container(width: 9, height: 26, decoration: BoxDecoration(color: SK.lilac.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(3))),
+        Container(width: 19, height: 19, decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: SK.bg, border: Border.all(color: SK.lilac, width: 1.5))),
+        Container(width: 5, height: 5, decoration: const BoxDecoration(shape: BoxShape.circle, color: SK.candle)),
+      ]),
+    );
+
+/// One promise: an icon, a short bold lead, the rest in a lighter voice.
+Widget _proof(Widget icon, String lead, String rest) => Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(children: [
+        SizedBox(width: 22, child: Center(child: icon)),
+        const SizedBox(width: 9),
+        Expanded(child: Text.rich(TextSpan(children: [TextSpan(text: lead, style: SK.t(12.5, w: FontWeight.w600, c: SK.lilacSoft)), TextSpan(text: rest, style: SK.t(12.5, c: SK.text2))]))),
+      ]),
+    );
 
 void main() {
-  testWidgets('B duo', (tester) => _shoot(tester, 'cover_plate.png', 'cover.png', (logo) {
+  testWidgets('cover', (tester) => _shoot(tester, 'cover_plate.png', 'cover.png', (logo) {
         return Stack(children: [
           Positioned(
             right: 84,
             top: 0,
             bottom: 0,
-            width: 310,
+            width: 318,
             child: Center(
               child: _copy(logo,
                   body: _body,
-                  extra: Row(children: [
-                    // a small round-watch glyph: band, case, face
-                    SizedBox(
-                      width: 22,
-                      height: 30,
-                      child: Stack(alignment: Alignment.center, children: [
-                        Container(width: 10, height: 30, decoration: BoxDecoration(color: SK.lilac.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(3))),
-                        Container(width: 22, height: 22, decoration: BoxDecoration(shape: BoxShape.circle, color: SK.bg, border: Border.all(color: SK.lilac, width: 1.6))),
-                        Container(width: 5, height: 5, decoration: const BoxDecoration(shape: BoxShape.circle, color: SK.candle)),
-                      ]),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(child: Text.rich(TextSpan(children: [TextSpan(text: 'وعلى ساعتك كمان: ', style: SK.t(12.5, w: FontWeight.w500, c: SK.lilacSoft)), TextSpan(text: 'الأذان على إيدك، والموبايل بعيد', style: SK.t(12.5, c: SK.text2))]))),
+                  extra: Column(children: [
+                    _proof(_watchGlyph(), 'على ساعتك: ', 'الأذان في وقته، والموبايل بعيد'),
+                    _proof(Ico('shield', size: 17, color: SK.lilac), 'بمصادرها: ', 'مفيش ذكر من غير مصدر'),
+                    _proof(Ico('lock', size: 16, color: SK.lilac), 'ليك لوحدك: ', 'من غير إعلانات ولا تتبّع'),
                   ])),
             ),
           ),
         ]);
       }));
-
 }
