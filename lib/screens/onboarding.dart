@@ -4,6 +4,7 @@ import '../data/settings.dart';
 import '../services/location.dart';
 import '../services/notify.dart';
 import '../theme.dart';
+import 'place_picker.dart';
 import '../widgets/ico.dart';
 import '../widgets/living_bg.dart';
 import '../services/account.dart';
@@ -158,20 +159,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 }
 
-Future<City?> pickCity(BuildContext context) => showModalBottomSheet<City>(
-      context: context,
-      backgroundColor: const Color(0xFF160C24),
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        builder: (_, sc) => ListView(controller: sc, children: [
-          for (final c in cities)
-            ListTile(title: Text(c.name, style: SK.t(16)), trailing: Text('${c.lat.toStringAsFixed(2)}, ${c.lng.toStringAsFixed(2)}', style: SK.t(11, c: SK.text3)), onTap: () => Navigator.pop(context, c)),
-        ]),
-      ),
-    );
+/// The place picker (search the Arab world, or browse your country).
+Future<City?> pickCity(BuildContext context) => pickPlace(context);
 
 
 /// Welcome and account in one calm screen: the logo, why an account helps, Google, or guest.

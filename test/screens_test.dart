@@ -7,6 +7,7 @@ import 'package:sakina/data/adhkar.dart';
 import 'package:sakina/data/quran.dart';
 import 'package:sakina/data/settings.dart';
 import 'package:sakina/screens/about.dart';
+import 'package:sakina/screens/place_picker.dart';
 import 'package:sakina/screens/adhan_voices.dart';
 import 'package:sakina/screens/features.dart';
 import 'package:sakina/screens/more.dart';
@@ -154,6 +155,8 @@ void main() {
         Sky.scene.value = i;
         return const HomeShell(initial: 0);
       },
+    // «مكانك»: the place picker (browse, then a search and a governorate)
+    'p_place': () => const Scaffold(backgroundColor: Color(0xFF160C24), body: SafeArea(child: PlacePicker())),
     // the alerts with «قبل الأذان» on, so Sakina's bell row shows (last: it changes the alerts)
     'k_alerts_bell': () {
       for (final p in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
@@ -208,6 +211,17 @@ void main() {
         }
         tester.takeException();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_${sz.key}.png'));
+        if (s.key == 'p_place' && sz.key == 'L') {
+          await tester.tap(find.text('القاهرة').first);
+          await tester.pump(const Duration(milliseconds: 400));
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_gov_${sz.key}.png'));
+          await tester.enterText(find.byType(TextField), 'المعا');
+          await tester.pump(const Duration(milliseconds: 400));
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_search_${sz.key}.png'));
+          await tester.enterText(find.byType(TextField), 'جده');
+          await tester.pump(const Duration(milliseconds: 400));
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_search2_${sz.key}.png'));
+        }
         if (s.key == 'j_dhikr_style') {
           await tester.tap(find.text('Aa'));
           for (var i = 0; i < 4; i++) {

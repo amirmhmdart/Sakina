@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../data/places.dart';
 import '../data/settings.dart';
 
 /// Gets the device location once and stores it; the app then works fully offline.
@@ -27,7 +28,7 @@ class Loc {
       s.lat = pos.latitude;
       s.lng = pos.longitude;
       s.manualLocation = false;
-      s.method = methodFor(pos.latitude, pos.longitude);
+      s.method = await methodAt(pos.latitude, pos.longitude);
       s.city = await placeName(pos.latitude, pos.longitude);
       await s.save();
       return null;
@@ -43,7 +44,7 @@ class Loc {
       final n = await const MethodChannel('sakina/geo').invokeMethod<String>('place', {'lat': lat, 'lng': lng}).timeout(const Duration(seconds: 8));
       if (n != null && n.trim().isNotEmpty) return n.trim();
     } catch (_) {}
-    return _nearestCityName(lat, lng);
+    return _offlineName(lat, lng);
   }
 
   /// When the app opens: if you moved (more than ~3 km) and the location wasn't picked by hand,
@@ -66,7 +67,7 @@ class Loc {
       if (moved >= 3000) {
         s.lat = pos.latitude;
         s.lng = pos.longitude;
-        s.method = methodFor(pos.latitude, pos.longitude);
+        s.method = await methodAt(pos.latitude, pos.longitude);
       }
       s.city = name;
       await s.save();
@@ -84,6 +85,25 @@ class Loc {
     } catch (_) {
       return false;
     }
+  }
+
+  /// The calculation method of the country you're in (from the places), else a rough guess.
+  static Future<String> methodAt(double lat, double lng) async {
+    try {
+      await Places.load();
+      final c = Places.countryAt(lat, lng);
+      if (c != null) return c.method;
+    } catch (_) {}
+    return methodFor(lat, lng);
+  }
+
+  static Future<String> _offlineName(double lat, double lng) async {
+    try {
+      await Places.load();
+      final p = Places.nearest(lat, lng);
+      if (p != null) return p.name;
+    } catch (_) {}
+    return _nearestCityName(lat, lng);
   }
 
   static String _nearestCityName(double lat, double lng) {

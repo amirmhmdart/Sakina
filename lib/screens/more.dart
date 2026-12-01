@@ -173,7 +173,7 @@ class _MoreTabState extends State<MoreTab> with TabRevisit {
         const SizedBox(height: 12),
         Center(
           child: Text(
-            'نص القرآن وخطّه: مجمع الملك فهد لطباعة المصحف الشريف\nالأذان: praytimes.org · aladhan.com · prayertime.live\nالتلاوات: mp3quran.net · everyayah.com · الأذكار: hisnmuslim.com',
+            'نص القرآن وخطّه: مجمع الملك فهد لطباعة المصحف الشريف\nالأذان: praytimes.org · aladhan.com · prayertime.live\nالتلاوات: mp3quran.net · everyayah.com · الأذكار: hisnmuslim.com\nأسماء الأماكن: geonames.org',
             style: SK.t(10, c: SK.text3, h: 1.6),
             textAlign: TextAlign.center,
           ),

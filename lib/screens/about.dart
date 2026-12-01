@@ -177,6 +177,7 @@ class AboutScreen extends StatelessWidget {
           row('shield', 'الأذكار', 'حصن المسلم · hisnmuslim.com', () => openLink(context, Uri.parse('https://www.hisnmuslim.com'))),
           row('book', 'التفسير ومعاني الكلمات وأسباب النزول', 'الموسوعة القرآنية · quranpedia.net', () => openLink(context, Uri.parse('https://quranpedia.net'))),
           row('sound', 'أصوات الأذان', 'praytimes.org · aladhan.com · prayertime.live', () => openLink(context, Uri.parse('https://aladhan.com'))),
+          row('pin', 'أسماء الأماكن', 'GeoNames · geonames.org (CC BY 4.0)', () => openLink(context, Uri.parse('https://www.geonames.org'))),
           row('info', 'سياسة الخصوصية', 'إيه اللي بنحفظه، وفين', () => _privacy(context)),
         ]),
         const SizedBox(height: 18),

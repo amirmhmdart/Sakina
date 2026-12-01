@@ -647,10 +647,11 @@ class _CalcSettingsState extends State<CalcSettings> {
           ]),
         ),
         const SizedBox(height: 8),
-        GlassButton('اختار الطريقة المعتمدة في بلدي تلقائي', onTap: () => setState(() {
-              s.method = methodFor(s.lat, s.lng);
-              _apply();
-            })),
+        GlassButton('اختار الطريقة المعتمدة في بلدي تلقائي', onTap: () async {
+          final m = await Loc.methodAt(s.lat, s.lng);
+          setState(() => s.method = m);
+          _apply();
+        }),
         _label('طريقة الحساب'),
         _group([
           for (final e in methods.entries)
@@ -777,12 +778,15 @@ class _LocationSettingsState extends State<LocationSettings> {
           setState(() => msg = e ?? (rough ? 'تم بالموقع التقريبي، وده كفاية للمواقيت. لو عايز دقة أعلى (للقبلة مثلًا): إعدادات الموبايل ← التطبيقات ← سكينة ← الأذونات ← الموقع ← شغّل «استخدام الموقع الدقيق»' : 'تم تحديث الموقع'));
         }),
         const SizedBox(height: 8),
-        GlassButton('اختار مدينة', onTap: () async {
+        GlassButton('دوّر على مكانك', onTap: () async {
           final c = await pickCity(context);
           if (c != null) {
             await Loc.setCity(c);
             await Notify.rescheduleAll();
-            setState(() {});
+            setState(() {
+              lat.text = c.lat.toStringAsFixed(4);
+              lng.text = c.lng.toStringAsFixed(4);
+            });
           }
         }),
         _label('إحداثيات يدوي'),

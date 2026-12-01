@@ -15,6 +15,7 @@
 - **أنعم من الأول للآخر**: تقليب المصحف من غير نتشة، والسكرول أخف، والرجوع لأي تاب فوري ومكانك محفوظ، والأبلكيشن بيفتح أسرع.
 - **المصحف صفحات**: كل سورة بتفتح في المصحف صفحات زي الورقي، تقلّب يمين وشمال، في القراءة وفي الختمة.
 - **الأذكار أريح**: العداد والأزرار تحت صباعك، واسحب يمين وشمال تنقل. وفضل كل ذكر باين بالدهبي، ومن «Aa» كبّر الخط وخليه عريض.
+- **مكانك في أي بلد عربي**: دوّر على منطقتك من بين أكتر من 20 ألف مكان في 22 دولة، أو اختارها من بلدك ومحافظتك، وطريقة الحساب بتتظبط على بلدك.
 - **جرس سكينة**: التنبيه قبل الأذان والإقامة ليهم جرس خاص مختلف عن إشعارات الموبايل، وتقدر تختار صوت من عندك للتنبيه قبل الأذان.
 
 ## فيه إيه
@@ -104,6 +105,7 @@ adb install Sakina-1.0.3-watch.apk
 - **التلاوات**: mp3quran.net وeveryayah.com. **التفسير والترجمة**: alquran.cloud.
 - **الأذكار**: حصن المسلم (hisnmuslim.com)، وكل ذكر مكتوب جنبه مصدره.
 - **حساب المواقيت**: مكتبة `adhan` على الموبايل و`adhan2` على الساعة.
+- **أسماء الأماكن**: [GeoNames](https://www.geonames.org) (CC BY 4.0)، والأسماء العربية متراجعة ومتصلّحة.
 - **خطوط الواجهة**: IBM Plex Sans Arabic وNoto Naskh Arabic (SIL Open Font License).
 
 ## المطوّر
@@ -171,6 +173,7 @@ No ads, no analytics, no trackers. Prayer times are computed on the device and y
 - **Recitations**: mp3quran.net, everyayah.com. **Tafsir and translation**: alquran.cloud.
 - **Adhkar**: Hisn al-Muslim (hisnmuslim.com). Every dhikr shows its source.
 - **Prayer-time math**: `adhan` (phone) and `adhan2` (watch).
+- **Place names**: [GeoNames](https://www.geonames.org) (CC BY 4.0), Arabic names reviewed.
 - **UI fonts**: IBM Plex Sans Arabic, Noto Naskh Arabic (SIL Open Font License).
 
 Developer: Amir Mohamed · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/) · amirmhmdart@gmail.com
