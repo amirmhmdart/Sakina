@@ -25,11 +25,11 @@
 - **صامت وقت الصلاة** (اختياري): الموبايل بيبقى صامت أو هزاز لوحده بعد كل أذان، وبيرجع زي ما كان لما الصلاة تخلص.
 - **مواقيت صلاة مظبوطة بالدقيقة**: بتتحسب على الموبايل نفسه من غير نت، ومظبوطة على مواقيت المصلّي (الفجر 20°، العشاء 17.5°). وفيه طرق حساب لكل البلاد وتعديل لكل صلاة لو حبيت.
 - **الأذان في وقته حتى والموبايل في إيدك**: مشغّل أذان خاص بيظهر كإشعار عائم فوق أي حاجة. تدوس عليه يفتح شاشة الأذان، تسحبه يقف. ليه صوت لوحده، وتقدر تخلّيه يشتغل حتى في الصامت وعدم الإزعاج. و10 أصوات أذان منهم أذان الشيخ محمد رفعت.
-- **تذكيرات هادية مش زحمة**: منظّم بيحط حد أقصى للتذكيرات في اليوم، ويسكت في ساعات الهدوء، ويبعد عن وقت الأذان، ومبيفكّركش بأذكار قريتها خلاص. وبيفكّرك بالمناسبات (عرفة، العيد، عاشوراء، الأيام البيض…) وكل واحدة بمصدرها.
+- **تذكيرات هادية مش زحمة**: التنبيه قبل الأذان والإقامة بجرس سكينة الخاص (أو صوت من عندك)، ومنظّم بيحط حد أقصى للتذكيرات في اليوم، ويسكت في ساعات الهدوء، ويبعد عن وقت الأذان، ومبيفكّركش بأذكار قريتها خلاص. وبيفكّرك بالمناسبات (عرفة، العيد، عاشوراء، الأيام البيض…) وكل واحدة بمصدرها.
 - **القرآن**: مصحف المدينة كامل 604 صفحة بخط مجمع الملك فهد. دوس على أي آية تلاقي التفسير والترجمة والاستماع والحفظ والمشاركة. وتلاوة آية بآية من أكتر من قارئ، مع سرعة وتكرار ومؤقّت نوم.
 - **بيفتكر وقفت فين**: بيرجّعك للآية اللي وقفت عندها بالظبط.
 - **ختمة بتمشي لوحدها**: ورد يومي بيتحسب من قرايتك، و30 نجمة واحدة لكل جزء، ودعاء الختم لما تخلّص.
-- **أذكار وأدعية كل واحد فيها بمصدره**: من حصن المسلم والقرآن، ومفيش ذكر من غير مصدر.
+- **أذكار وأدعية كل واحد فيها بمصدره**: من حصن المسلم والقرآن، ومفيش ذكر من غير مصدر. العداد والأزرار تحت صباعك، وفضل الذكر باين بالدهبي تحته، والخط بالحجم والعرض اللي يريحك.
 - **القبلة**، والتقويم الهجري، والعدّ التنازلي للمناسبات، والسبحة، والقضاء، والزكاة.
 - **نسخة احتياطية على حساب Google** (اختياري) عشان تنقل سجلّك لموبايل تاني.
 - **تطبيق للساعة (Wear OS 3 وأحدث)**: الصلاة الجاية، والمواقيت مع زرار «صلّيت» اللي بيتزامن مع الموبايل، والسبحة بالـ bezel، والأذكار، والقبلة، وتنبيه الأذان على إيدك، وTile وComplication على الواجهة.
@@ -44,10 +44,10 @@
 <td align="center"><img src="docs/phone/adhkar.jpg" width="200"><br>الأذكار</td>
 </tr>
 <tr>
+<td align="center"><img src="docs/phone/adhkar_style.jpg" width="200"><br>شكل الأذكار «Aa»</td>
 <td align="center"><img src="docs/phone/qibla.jpg" width="200"><br>القبلة</td>
 <td align="center"><img src="docs/phone/khatma.jpg" width="200"><br>الختمة</td>
-<td align="center"><img src="docs/phone/adhan.jpg" width="200"><br>الأذان والتنبيهات</td>
-<td align="center"><img src="docs/phone/notifications.jpg" width="200"><br>جرّب الإشعارات</td>
+<td align="center"><img src="docs/phone/adhan.jpg" width="200"><br>الأذان وجرس سكينة</td>
 </tr>
 </table>
 
@@ -121,18 +121,18 @@ adb install Sakina-1.0.3-watch.apk
 
 ### Features
 
-- **One living sky**: the background is a single sky that follows the time of day in your city (fajr glow, sunrise behind the hill, the sun at dhuhr, a red maghrib, a purple night with a crescent, stars, thin clouds and the odd shooting star), shared by every tab, pixel for pixel.
+- **20 painted skies** in four families (fajr, day, maghrib, night) that follow the time of day, with the app's colours following them and calm glass everywhere. Or «سمايا»: pick a painting for each page.
 - **The printed Madinah mushaf**: every surah opens in 15-line pages you turn left and right, edge to edge like the printed copy.
 - **10 home-screen widgets**: next prayer, the five prayers, the sun's path, Today, Hijri calendar, a transparent line, dhikr of the time, tasbih, wird (opens the exact ayah) and «صلّيت؟».
 - **Quiet during prayer** (optional): the phone goes silent or vibrate after each adhan and comes back as it was when the prayer is over.
 - **Update notice**: Sakina tells you when a new version is out, with what's new.
 - **Prayer times** computed on the device, tuned to match AlMosaly's times for Egypt (Fajr 20°, Isha 17.5°), with methods for every region and offsets for each prayer.
 - **Adhan player**: a native player with a floating heads-up notification (tap to open the adhan screen, swipe to stop), its own volume, an option to play through silent mode and Do Not Disturb, and 10 voices including Sheikh Muhammad Refaat.
-- **Calm reminder planner**: a daily cap, quiet hours, spacing away from the adhan, no reminder for adhkar you've already read, and occasions (Arafah, Eid, Ashura, the white days…) each with its source.
+- **Calm reminder planner**: the pre-adhan and iqama alerts ring Sakina's own bell (or a sound of yours), with a daily cap, quiet hours, spacing away from the adhan, no reminder for adhkar you've already read, and occasions (Arafah, Eid, Ashura, the white days…) each with its source.
 - **Qur'an**: the full 604-page Madinah mushaf. Tap any ayah for tafsir, translation, audio, saving or sharing. Ayah-by-ayah recitation with speed, repeat and a sleep timer.
 - **Reading stop**: Sakina takes you back to the exact ayah you stopped at.
 - **Khatma** that follows your reading by itself: a daily wird, 30 stars (one per juz), and du'a khatm when you finish.
-- **Adhkar and duas**, each with its source (Hisn al-Muslim, the Qur'an).
+- **Adhkar and duas**, each with its source (Hisn al-Muslim, the Qur'an). The counter and keys sit within reach of your thumb, each dhikr's virtue shows in gold under it, and the text takes the size and weight you like.
 - **Qibla**, Hijri calendar, occasion countdown, tasbih, qada and zakat.
 - **Optional Google backup** (Firebase) to move your record to another phone.
 - **Wear OS app** (Wear OS 3+): the next prayer, the day's prayers with a «صلّيت» (prayed) button synced to the phone, tasbih with the bezel, adhkar, qibla, the adhan on your wrist, a tile and a complication.
@@ -148,13 +148,14 @@ Requirements: Flutter (stable), JDK 17 (JDK 21 for the watch module's unit tests
 
 ```bash
 flutter pub get
-flutter build apk --release --split-per-abi
+flutter build apk --release --flavor github
 ```
 
 Not in this repository, by design:
 
 - `android/app/google-services.json`: create your own Firebase project (Android app `app.sakina.app`, Google sign-in enabled) and put its config here. Without it the app still runs, but account features stay off.
 - `keys/`: the signing key. Without it, builds are signed with your local debug key.
+- The KFGQPC fonts and the adhan recordings (see the `NOT_INCLUDED.md` notes in `assets/fonts`, `assets/quran` and `android/app/src/main/res/raw`).
 
 Screen previews: `flutter test test/screens_test.dart --update-goldens`. Prayer-time accuracy: `flutter test test/prayer_times_test.dart`.
 

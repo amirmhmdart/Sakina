@@ -154,6 +154,13 @@ void main() {
         Sky.scene.value = i;
         return const HomeShell(initial: 0);
       },
+    // the alerts with «قبل الأذان» on, so Sakina's bell row shows (last: it changes the alerts)
+    'k_alerts_bell': () {
+      for (final p in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
+        Settings.I.alerts[p]!.preMinutes = 10;
+      }
+      return const AlertsSettings();
+    },
   };
   final sizes = {'L': const Size(412, 915), 'S': const Size(360, 740)};
 
