@@ -65,9 +65,10 @@ class AdhanAlarm : BroadcastReceiver() {
         /** Strong: four long full pulses. */
         private val STRONG = longArrayOf(0, 1000, 300, 1000, 300, 1000, 300, 1000)
         private val STRONG_A = intArrayOf(0, 255, 0, 255, 0, 255, 0, 255)
-        private val PRE = longArrayOf(0, 70, 140, 70) to intArrayOf(0, 110, 0, 110)
-        private val IQAMA = longArrayOf(0, 110, 120, 110, 120, 110) to intArrayOf(0, 180, 0, 180, 0, 180)
-        private val SOFT = longArrayOf(0, 280) to intArrayOf(0, 90)
+        // strong enough to feel on a wrist (the first takes were too faint to notice)
+        private val PRE = longArrayOf(0, 140, 160, 140) to intArrayOf(0, 210, 0, 210)
+        private val IQAMA = longArrayOf(0, 150, 130, 150, 130, 150) to intArrayOf(0, 230, 0, 230, 0, 230)
+        private val SOFT = longArrayOf(0, 420) to intArrayOf(0, 170)
 
         fun adhanPulse(ctx: Context) = when (Store.pulse(ctx)) { 1 -> BUZZ to BUZZ_A; 2 -> STRONG to STRONG_A; else -> TAKBIR to TAKBIR_A }
         private fun pulseOf(k: String) = when (k) { "pre" -> PRE; "iqama" -> IQAMA; else -> SOFT }
@@ -119,7 +120,7 @@ class AdhanAlarm : BroadcastReceiver() {
             val now = System.currentTimeMillis()
             when (kind) {
                 "adhan" -> alert(ctx, next.p, test = true)
-                "pre" -> remind(ctx, Item("pre", next.at - 10 * 60_000, "${next.label} بعد 10 دقايق", "الأذان ${clock(next.at)}", null, "pre:${next.p.name}"), test = true)
+                "pre" -> remind(ctx, Item("pre", now, "${next.label} بعد 10 دقايق", "الأذان ${clock(now + 10 * 60_000)}", null, "pre:${next.p.name}"), test = true)
                 "iqama" -> remind(ctx, Item("iqama", now, "إقامة صلاة ${next.label}", "قوموا إلى الصلاة", null, "iqama:${next.p.name}"), test = true)
                 "evening" -> remind(ctx, Item("evening", now, "أذكار المساء", "قبل المغرب، دقايق مع ذكر الله", null, "adhkar:evening"), test = true)
                 else -> remind(ctx, Item("morning", now, "أذكار الصباح", "ابدأ يومك بذكر الله", null, "adhkar:morning"), test = true)
@@ -178,6 +179,8 @@ class AdhanAlarm : BroadcastReceiver() {
                 // a «before the adhan» note is stale once the adhan comes; the rest keep for two hours
                 .setTimeoutAfter(if (i.k == "pre") 15 * 60_000L else 2 * 3_600_000L)
             i.big?.let { b.setStyle(Notification.BigTextStyle().bigText(it)) }
+            // the screen lights with Sakina's own screen for it (a plain note stayed unseen on a sleeping watch)
+            if (Store.on(ctx, "s_screen")) b.setFullScreenIntent(open, true)
             if (p != null && i.k == "iqama") {
                 val prayed = PendingIntent.getBroadcast(ctx, 4405, Intent(ctx, PrayedReceiver::class.java).putExtra("p", p.name), flags)
                 b.addAction(Notification.Action.Builder(null, "صلّيت", prayed).build())

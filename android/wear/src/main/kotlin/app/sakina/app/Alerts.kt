@@ -227,7 +227,7 @@ fun ReminderScreen(i: Item, close: () -> Unit) {
                 T(i.title, 19.sp, weight = FontWeight.SemiBold, lineHeight = 24.sp)
                 Spacer(Modifier.height(3.dp))
                 if (first != null) {
-                    T(first.text.take(90), 16.sp, family = SK.dhikr, color = SK.pearl, lineHeight = 26.sp, modifier = Modifier.heightIn(max = 54.dp))
+                    T(first.text.let { t -> if (t.length <= 90) t else t.take(90).substringBeforeLast(' ').trimEnd('،', ' ') + " …" }, 16.sp, family = SK.dhikr, color = SK.pearl, lineHeight = 26.sp, modifier = Modifier.heightIn(max = 54.dp))
                     T(first.source, 12.sp, color = SK.text3)
                 } else {
                     T(i.body, 15.sp, color = SK.text2, lineHeight = 21.sp)
@@ -250,8 +250,10 @@ fun PreScreen(i: Item) {
     val slot = (Store.today(ctx) + Store.times(ctx, java.time.LocalDate.now().plusDays(1))).firstOrNull { it.p == p && it.at >= i.at }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(5_000); now = System.currentTimeMillis() } }
-    val total = ((slot?.at ?: now) - i.at).coerceAtLeast(60_000)
-    val left = ((slot?.at ?: now) - now).coerceAtLeast(0)
+    // a real reminder comes at most an hour before its adhan; a «جرّب» test (sent now) shows the usual 10 minutes
+    val target = slot?.at?.takeIf { it - i.at <= 61 * 60_000 } ?: (i.at + 10 * 60_000)
+    val total = (target - i.at).coerceAtLeast(60_000)
+    val left = (target - now).coerceAtLeast(0)
     val mins = ((left + 59_999) / 60_000).toInt()
     Sky(p, dim = 0.5f) {
         Canvas(Modifier.fillMaxSize().padding(17.dp)) {
@@ -262,7 +264,7 @@ fun PreScreen(i: Item) {
             T(slot?.label ?: p.ar, 18.sp, color = SK.candle)
             T(if (mins == 0) "دلوقتي" else "$mins", if (mins == 0) 34.sp else 56.sp, weight = FontWeight.ExtraLight, lineHeight = 58.sp)
             if (mins > 0) T(if (mins in 3..10) "دقايق على الأذان" else "دقيقة على الأذان", 15.sp, color = SK.text2)
-            if (slot != null) T("${clock(slot.at)} ${ampm(slot.at)}", 14.sp, color = SK.text3)
+            T("${clock(target)} ${ampm(target)}", 14.sp, color = SK.text3)
         }
     }
 }
