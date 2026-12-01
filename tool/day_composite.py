@@ -22,7 +22,7 @@ SCENES = {
     'dhuhr': dict(quad=[(400, 155), (693, 155), (693, 797), (400, 797)], shot='docs/phone/today.jpg', dim=0.95, refl=1.0, radius=0.045),
     'asr': dict(quad=[(435, 700), (615, 638), (860, 868), (657, 953)], shot='docs/phone/mushaf.jpg', dim=0.82, refl=0.8, radius=0.05),
     'maghrib': dict(quad=[(888, 78), (1236, 76), (1237, 795), (889, 793)], shot='docs/phone/adhkar.jpg', dim=0.9, refl=0.6, radius=0.05),
-    'isha': dict(quad=[(315, 510), (543, 472), (775, 765), (503, 823)], shot='docs/phone/quran.jpg', dim=0.78, refl=0.7, radius=0.05),
+    'isha': dict(quad=[(315, 510), (543, 472), (775, 765), (503, 823)], shot='docs/phone/quran.jpg', dim=0.86, refl=0.7, radius=0.05),
 }
 
 
@@ -68,7 +68,7 @@ def compose(name, s):
         m = np.zeros(photo.shape[:2], np.uint8)
         cv2.circle(m, (int(cx), int(cy)), int(d / 2) - 1, 255, -1, cv2.LINE_AA)
         mask = cv2.GaussianBlur(m, (0, 0), 1.0).astype(np.float32) / 255
-        refl = 0.9
+        refl = 0.35
     else:
         q = np.float32(s['quad']) * K
         # the screenshot's own corners are rounded; then the hole for the front camera

@@ -1,0 +1,59 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sakina/theme.dart';
+
+/// The watch's fajr adhan (Alerts.kt · AdhanScreen) as a 690 px image, laid on the watch in
+/// docs/day/raw/v4_fajr.png by tool/day_composite.py.
+Widget _img(String path) => Image.memory(File(path).readAsBytesSync(), fit: BoxFit.cover);
+
+void main() {
+  testWidgets('watch fajr adhan', (tester) async {
+    tester.view.physicalSize = const Size(690, 690);
+    tester.view.devicePixelRatio = 3;
+    await tester.runAsync(() async {
+      final l = FontLoader('Plex');
+      for (final f in ['ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold']) {
+        l.addFont(rootBundle.load('assets/fonts/IBMPlexSansArabic-$f.ttf'));
+      }
+      await l.load();
+    });
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Material(color: SK.bg, child: Stack(fit: StackFit.expand, children: [
+          _img('android/wear/src/main/res/drawable-nodpi/sky_fajr.jpg'),
+          ColoredBox(color: SK.bg.withValues(alpha: 0.35)),
+          Center(child: Container(width: 196, height: 196, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: SK.candle.withValues(alpha: 0.14))))),
+          Center(child: Container(width: 160, height: 160, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: SK.candle.withValues(alpha: 0.2))))),
+          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const SizedBox(height: 6),
+            Text('حان الآن موعد', style: SK.t(14, c: SK.candle)),
+            Text('أذان الفجر', style: SK.t(30, w: FontWeight.w300, h: 1.25)),
+            Text('الصلاة خيرٌ من النوم', style: SK.t(15, c: SK.text2, h: 1.3)),
+            const SizedBox(height: 10),
+            Container(width: 128, height: 38, alignment: Alignment.center, decoration: BoxDecoration(color: SK.candle, borderRadius: BorderRadius.circular(19)), child: Text('صلّيت', style: SK.t(15.5, w: FontWeight.w600, c: SK.ink))),
+            const SizedBox(height: 6),
+            Container(
+              width: 128,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(19), color: Colors.white.withValues(alpha: 0.1), border: Border.all(color: Colors.white.withValues(alpha: 0.16))),
+              child: Text('إيقاف', style: SK.t(15.5, w: FontWeight.w600)),
+            ),
+          ]),
+        ])),
+      ),
+    ));
+    await tester.runAsync(() async {
+      for (final el in find.byType(Image).evaluate()) {
+        await precacheImage((el.widget as Image).image, el);
+      }
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('../docs/day/raw/screen_watch_fajr.png'));
+  });
+}

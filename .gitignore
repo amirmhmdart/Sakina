@@ -55,3 +55,8 @@ app.*.map.json
 /marketing/
 /PROMPT_LOG.md
 /test/failures/
+
+# README photo sources (big; prompts and jobs stay in git)
+docs/day/raw/*.png
+docs/day/raw/prompts/.*
+PROMPT_LOG.md
