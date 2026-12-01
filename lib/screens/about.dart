@@ -11,13 +11,13 @@ import '../widgets/ico.dart';
 import 'features.dart';
 import 'more.dart';
 
-const appVersion = '1.0.3';
+const appVersion = '1.0.4';
 
 /// The developer's own links (the owner asked for these to be in the app).
 class Dev {
   static const name = 'أمير محمد';
   static const role = 'Art Director · صمّم وطوّر سكينة';
-  static const email = 'amirmhmdart@gmail.com';
+  static const email = 'amir.dev.apps@gmail.com';
   static const instagram = 'https://www.instagram.com/amirmhmdart/';
   static const facebook = 'https://www.facebook.com/AmirMohamedArtX/';
 }

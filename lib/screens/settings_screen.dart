@@ -1,8 +1,12 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/prayer.dart';
 import '../data/mushaf.dart';
+import '../data/quran.dart' show minWord;
 import '../data/settings.dart';
 import '../services/audio.dart';
 import '../services/location.dart';
@@ -16,6 +20,7 @@ import '../widgets/live_sky.dart';
 import '../widgets/ico.dart';
 import 'adhan_screen.dart';
 import 'adhan_voices.dart';
+import 'hisn.dart' show DhikrStyleSheet;
 import 'more.dart';
 import 'onboarding.dart';
 
@@ -172,6 +177,29 @@ class AlertsSettings extends StatefulWidget {
 }
 
 class _AlertsSettingsState extends State<AlertsSettings> {
+  /// «صوت من عندك» for the alert before the adhan: the file is copied into the app, so it still
+  /// rings if the original is moved or deleted.
+  Future<void> _pickPreSound() async {
+    final files = await FilePicker.pickFiles(type: FileType.audio);
+    if (files.isEmpty || files.first.path == null) return;
+    final dest = await localFile('pre_${DateTime.now().millisecondsSinceEpoch}');
+    await File(files.first.path!).copy(dest.path);
+    Settings.I.preSoundName = files.first.name.replaceAll(RegExp(r'\.\w+$'), '');
+    await _setPreSound(dest.path);
+  }
+
+  Future<void> _setPreSound(String? path) async {
+    final old = Settings.I.preSound;
+    setState(() => Settings.I.preSound = path);
+    if (path == null) Settings.I.preSoundName = '';
+    await _apply();
+    if (old != null && old != path) {
+      try {
+        File(old).deleteSync();
+      } catch (_) {}
+    }
+  }
+
   String open = 'fajr';
 
   @override
@@ -206,6 +234,20 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                       }
                       _apply();
                     })),
+              ]),
+            ),
+            // the sound of «قبل الأذان»: Sakina's own bell, or a file from the phone
+            if (five.any((a) => a.preMinutes > 0)) Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(children: [
+                const Ico('bell', size: 16, color: SK.text3),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(s.preSound == null ? 'الصوت: جرس سكينة' : 'الصوت: ${s.preSoundName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: SK.t(13, c: SK.text2)),
+                ),
+                if (s.preSound != null)
+                  TextButton(onPressed: () => _setPreSound(null), child: Text('رجّع الجرس', style: SK.t(12.5, c: SK.text3))),
+                TextButton(onPressed: _pickPreSound, child: Text('صوت من عندك', style: SK.t(12.5, c: SK.lilac))),
               ]),
             ),
           ]);
@@ -260,7 +302,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                                   a.preMinutes = [0, 5, 10, 15, 30][i];
                                   _apply();
                                 })),
-                            _switch('تنبيه الإقامة', 'بعد الأذان بـ ${a.iqamaAfter} دقيقة', a.iqama, (v) => setState(() {
+                            _switch('تنبيه الإقامة', 'بعد الأذان بـ ${a.iqamaAfter} ${minWord(a.iqamaAfter)}', a.iqama, (v) => setState(() {
                                   a.iqama = v;
                                   _apply();
                                 })),
@@ -1075,7 +1117,6 @@ class _CustomizeSettingsState extends State<CustomizeSettings> {
         ]),
         _label('القرآن'),
         _group([
-          _switch('صفحات زي المصحف المطبوع', 'بدل السورة كلها لتحت: 15 سطر في الصفحة، وتقلّب يمين وشمال', s.quranPages, (v) => _set(() => s.quranPages = v)),
           _mushafTintRow(),
           const _MushafDownload(),
           _switch('المصحف على صفحة فاتحة', 'ورق وحبر بدل الليلي (وتقدر تبدّل من جوه المصحف كمان)', s.mushafLight, (v) => _set(() => s.mushafLight = v)),
@@ -1099,6 +1140,7 @@ class _CustomizeSettingsState extends State<CustomizeSettings> {
         _group([
           _switch('أذكاري بعد أذكار الصباح والمساء', 'تتقري في آخرهم', s.myAdhkarInDaily, (v) => _set(() => s.myAdhkarInDaily = v)),
         ]),
+        if (!kPlayStore) ...[
         _label('أذكار على جنب الشاشة'),
         _group([
           _switch('ذكر صغير على جنب الشاشة', 'بيظهر فوق أي أبلكيشن ويختفي لوحده، أو دوس عليه', s.sideOn, (v) async {
@@ -1147,10 +1189,32 @@ class _CustomizeSettingsState extends State<CustomizeSettings> {
           ],
         ]),
         if (s.sideOn) Padding(padding: const EdgeInsets.only(top: 8), child: GlassButton('جرّب ذكر دلوقتي', onTap: Side.preview)),
+        ],
         _label('الأذكار'),
         _group([
           _switch('أذكار الصباح على صفحة فاتحة', 'زي الورق، مريحة في نور النهار', s.adhkarDayLight, (v) => _set(() => s.adhkarDayLight = v)),
           _switch('أذكار المساء على صفحة غامقة', 'أغمق من العادي، مريحة للعين بالليل', s.adhkarNightDark, (v) => _set(() => s.adhkarNightDark = v)),
+          // the same «Aa» sheet as inside the adhkar
+          InkWell(
+            onTap: () => showModalBottomSheet(
+              context: context,
+              backgroundColor: Colors.transparent,
+              isScrollControlled: true,
+              builder: (_) => DhikrStyleSheet(onChanged: () => setState(() {})),
+            ),
+            child: SizedBox(
+              height: 62,
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text('شكل خط الأذكار', style: SK.t(15)),
+                    Text('الحجم ${s.dhikrSize.round()} · ${s.dhikrBold ? 'عريض' : 'عادي'}${s.showVirtue ? ' · بالفضل' : ''}', style: SK.t(11.5, c: SK.text3)),
+                  ]),
+                ),
+                Text('Aa', style: SK.t(16, w: FontWeight.w600, c: SK.text2)),
+              ]),
+            ),
+          ),
         ]),
       ]),
     );

@@ -77,6 +77,9 @@ class QuranMeta {
 /// Numbers in the interface are written 0–9 (times, counts, pages, ayah numbers in labels).
 String arabicDigits(int n) => n.toString();
 
+/// «دقيقة» as said after a number: 3–10 take «دقايق», the rest «دقيقة».
+String minWord(int n) => n >= 3 && n <= 10 ? 'دقايق' : 'دقيقة';
+
 /// Inside the mushaf only (the ayah ornament and the page number, as printed): 0–9.
 String mushafDigits(int n) {
   const d = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -118,7 +121,7 @@ class ReadMark {
   String get ago {
     final d = DateTime.now().difference(at);
     if (d.inMinutes < 10) return 'من شوية';
-    if (d.inHours < 1) return 'من ${arabicDigits(d.inMinutes)} دقيقة';
+    if (d.inHours < 1) return 'من ${arabicDigits(d.inMinutes)} ${minWord(d.inMinutes)}';
     if (d.inHours < 24) return d.inHours == 1 ? 'من ساعة' : 'من ${arabicDigits(d.inHours)} ساعات';
     if (d.inDays == 1) return 'امبارح';
     return 'من ${arabicDigits(d.inDays)} أيام';

@@ -54,3 +54,4 @@ app.*.map.json
 /review/
 /marketing/
 /PROMPT_LOG.md
+/test/failures/

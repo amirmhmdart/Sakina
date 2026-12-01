@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
@@ -142,6 +143,8 @@ class Notify {
       final chans = await _android?.getNotificationChannels() ?? [];
       for (final c in chans) {
         if (c.id.startsWith('adhan2_') || c.id.startsWith('adhan3_')) await _android?.deleteNotificationChannel(channelId: c.id);
+        // a «قبل الأذان» sound the user has since changed
+        if (c.id.startsWith('pre_prayer_') && c.id != _preId) await _android?.deleteNotificationChannel(channelId: c.id);
       }
     } catch (_) {}
   }
@@ -163,6 +166,30 @@ class Notify {
   static const _candle = Color(0xFFFFC48A); // Sakina's accent on the notification icon
   static const _tone = AndroidNotificationDetails('tone', 'تنبيه الصلاة', channelDescription: 'تنبيه قصير بدل الأذان', importance: Importance.high, priority: Priority.high, color: _candle,
       actions: [AndroidNotificationAction('prayed', 'صلّيت', cancelNotification: true, showsUserInterface: false)]);
+
+  // Sakina's own bells, so «before the prayer» and the iqama never sound like any other app
+  // (an Android channel keeps its sound for good, hence the new channel ids)
+  static const _pre = AndroidNotificationDetails('pre_prayer', 'قبل الصلاة', channelDescription: 'جرس سكينة قبل الأذان بدقايق', importance: Importance.high, priority: Priority.high, color: _candle,
+      sound: RawResourceAndroidNotificationSound('tone_pre'), category: AndroidNotificationCategory.reminder);
+  static const _iqama = AndroidNotificationDetails('iqama', 'الإقامة', channelDescription: 'جرس سكينة للإقامة', importance: Importance.high, priority: Priority.high, color: _candle,
+      sound: RawResourceAndroidNotificationSound('tone_iqama'), category: AndroidNotificationCategory.reminder,
+      actions: [AndroidNotificationAction('prayed', 'صلّيت', cancelNotification: true, showsUserInterface: false)]);
+
+  /// «قبل الأذان» in the user's own sound when they chose one (a channel per file, since a channel
+  /// keeps its sound for good), otherwise Sakina's bell.
+  static String? get _preId {
+    final f = Settings.I.preSound;
+    return f == null ? null : 'pre_prayer_${f.hashCode.toUnsigned(32).toRadixString(36)}';
+  }
+
+  static Future<AndroidNotificationDetails> _preDetails() async {
+    final f = Settings.I.preSound, id = _preId;
+    if (f == null || id == null || !File(f).existsSync()) return _pre;
+    final uri = await NativeFiles.soundUri(f);
+    if (uri == null) return _pre;
+    return AndroidNotificationDetails(id, 'قبل الصلاة (صوتك)', channelDescription: 'الصوت اللي اخترته للتنبيه قبل الأذان', importance: Importance.high, priority: Priority.high, color: _candle,
+        sound: UriAndroidNotificationSound(uri), category: AndroidNotificationCategory.reminder);
+  }
 
   /// A reminder that reads in full on a Galaxy Watch: the whole text expands (BigText) and the
   /// buttons work from the wrist without opening the phone.
@@ -233,12 +260,12 @@ class Notify {
           id++;
         }
         if (a.preMinutes > 0) {
-          await _at(id++, when.subtract(Duration(minutes: a.preMinutes)), '$name بعد ${a.preMinutes} دقيقة', 'الأذان ${fmtTime(when)}', _soft, 'pre:${p.name}');
+          await _at(id++, when.subtract(Duration(minutes: a.preMinutes)), '$name بعد ${a.preMinutes} ${minWord(a.preMinutes)}', 'الأذان ${fmtTime(when)}', await _preDetails(), 'pre:${p.name}');
         } else {
           id++;
         }
         if (a.iqama) {
-          await _at(id++, when.add(Duration(minutes: a.iqamaAfter)), 'إقامة صلاة $name', 'قوموا إلى الصلاة', _tone, 'iqama:${p.name}', alarm: true);
+          await _at(id++, when.add(Duration(minutes: a.iqamaAfter)), 'إقامة صلاة $name', 'قوموا إلى الصلاة', _iqama, 'iqama:${p.name}', alarm: true);
         } else {
           id++;
         }
@@ -374,9 +401,9 @@ class Notify {
       case 'tone':
         return show(30, 'حان الآن موعد المغرب', fmtTime(now), _tone, 'prayer:maghrib');
       case 'pre':
-        return show(31, 'المغرب بعد 10 دقيقة', 'الأذان ${fmtTime(now.add(const Duration(minutes: 10)))}', _soft, 'pre:maghrib');
+        return show(31, 'المغرب بعد 10 دقايق', 'الأذان ${fmtTime(now.add(const Duration(minutes: 10)))}', await _preDetails(), 'pre:maghrib');
       case 'iqama':
-        return show(32, 'إقامة صلاة المغرب', 'قوموا إلى الصلاة', _tone, 'iqama:maghrib');
+        return show(32, 'إقامة صلاة المغرب', 'قوموا إلى الصلاة', _iqama, 'iqama:maghrib');
       case 'morning':
         final p = Ping(PingKind.morning, now, 'أذكار الصباح', 'ابدأ يومك بذكر الله', big: adhkarDigest(chapters[0]), payload: 'adhkar:morning', actions: const [('read_morning', 'قريت ✓')]);
         return show(33, p.title, p.body, _ping(p), p.payload);

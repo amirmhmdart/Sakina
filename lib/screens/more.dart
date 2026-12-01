@@ -28,7 +28,10 @@ class MoreTab extends StatefulWidget {
 }
 
 /// More: three things up front (khatma with today's wird, saved ayat, qada), then calm lists.
-class _MoreTabState extends State<MoreTab> {
+class _MoreTabState extends State<MoreTab> with TabRevisit {
+  @override
+  void onRevisit() => _load();
+
   KhatmaPlan? plan;
   int page = 1;
 
@@ -277,6 +280,7 @@ class FeaturePage extends StatelessWidget {
           SliverToBoxAdapter(child: Sheet(skyEdge: true, padding: const EdgeInsets.fromLTRB(16, 10, 16, 60), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, style: SK.t(26, w: FontWeight.w300)), const SizedBox(height: 12), child]))),
           SliverFillRemaining(hasScrollBody: false, child: Container(color: const Color(0x99160C24))),
         ]),
+        TopScrim(controller: sc),
         Positioned(top: top + 10, right: 16, child: HeaderChip(onTap: () => Navigator.pop(context), child: const Ico('back', size: 18))),
       ]),
     );

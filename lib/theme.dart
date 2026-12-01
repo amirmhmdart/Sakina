@@ -94,7 +94,9 @@ class Glass extends StatelessWidget {
           radius: radius,
           tint: SkyScene.all[i].tint,
           fixed: tint,
-          child: Padding(padding: padding, child: child),
+          // the glass repaints as the sky slides behind it (scroll, tab camera); what's on it doesn't
+          // change, so it keeps its own layer and is never painted again for that
+          child: RepaintBoundary(child: Padding(padding: padding, child: child)),
         ),
       );
 }
@@ -144,7 +146,7 @@ class Sheet extends StatelessWidget {
         borderRadius: radius,
         child: ValueListenableBuilder<int>(
           valueListenable: Sky.scene,
-          builder: (_, i, __) => GlassSurface(kind: GlassKind.blur, radius: 0, tint: SkyScene.all[i].tint, child: content),
+          builder: (_, i, __) => GlassSurface(kind: GlassKind.blur, radius: 0, tint: SkyScene.all[i].tint, child: RepaintBoundary(child: content)),
         ),
       );
     }

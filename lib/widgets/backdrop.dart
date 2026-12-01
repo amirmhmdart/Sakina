@@ -326,8 +326,6 @@ class _RenderGlass extends RenderProxyBox {
   }
 }
 
-/// The sky's colour for the glass, following the scene on screen.
-Color skyTint(int scene) => SkyScene.all[scene].tint;
 
 
 /// A coarse map of the painting's brightness (linear luminance, 95th percentile per cell).

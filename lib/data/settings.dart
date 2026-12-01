@@ -106,13 +106,14 @@ class Settings extends ChangeNotifier {
   bool adhkarNightDark = false; // evening adhkar on a deeper, near-black page
   bool endReminder = false; // a quarter of an hour before a prayer's time ends, if not prayed yet
   bool sunriseAlert = false; // a soft alert at sunrise (Fajr's time is over)
+  String? preSound; // a sound file of the user's for «قبل الأذان» (null: Sakina's bell)
+  String preSoundName = '';
   bool fajrChallenge = false; // the Fajr adhan stops only after solving a small sum
   bool shortSpoken = false; // «أذان قصير» says «حان الآن موعد أذان …» instead of two takbirs
   bool mushafLight = false; // the mushaf on a light (paper) page
   double dim = 0; // «تعتيم الخلفية»: a soft dark veil with grain over the painting, under the glass (0–0.6)
   double quranScale = 1; // «حجم الخط» of the Qur'an, the same in pages and in the long scroll (1 = as printed)
   bool mushafOffered = false; // the Qur'an tab offered the whole-mushaf download once
-  bool quranPages = false; // surahs open in the page-by-page mushaf (swipe) instead of the long scroll
   int mushafTint = 0; // the mushaf ornaments: 0 with the sky, 1 gold, 2 green, 3 silver
   bool hifz = false;
   // «أذكاري»: the owner's own adhkar, in their order; optionally read at the end of the morning / evening ones
@@ -144,7 +145,10 @@ class Settings extends ChangeNotifier {
 
   // reading
   String reciter = 'mishary-alafasy/r1';
-  double dhikrSize = 24;
+  double dhikrSize = 26;
+  bool dhikrBold = false; // the adhkar in Uthman Taha's bold cut
+  double dhikrLine = 2.0; // line height of the adhkar: 1.7 close, 2.0 normal, 2.4 airy
+  bool showVirtue = true; // the hadith on a dhikr's virtue, under it
 
   // worship tracking
   Map<String, bool> prayedToday = {};
@@ -219,7 +223,6 @@ class Settings extends ChangeNotifier {
       wholeSurah = j['wholeSurah'] ?? false;
       hifz = j['hifz'] ?? false;
       mushafLight = j['mushafLight'] ?? false;
-      quranPages = j['quranPages2'] ?? false; // from 1.0.3 the long scroll is the default; pages are a choice
       mushafOffered = j['mushafOffered'] ?? false;
       quranScale = (j['quranScale'] ?? 1).toDouble();
       dim = (j['dim'] ?? 0).toDouble();
@@ -227,6 +230,8 @@ class Settings extends ChangeNotifier {
       fajrChallenge = j['fajrChallenge'] ?? false;
       endReminder = j['endReminder'] ?? false;
       sunriseAlert = j['sunriseAlert'] ?? false;
+      preSound = j['preSound'];
+      preSoundName = j['preSoundName'] ?? '';
       myAdhkar = [for (final m in (j['myAdhkar'] as List? ?? [])) Map<String, dynamic>.from(m)];
       myAdhkarInDaily = j['myAdhkarInDaily'] ?? true;
       sideOn = j['sideOn'] ?? false;
@@ -246,7 +251,10 @@ class Settings extends ChangeNotifier {
       quietJumuah = j['pQuietJum'] ?? 60;
       customVoices = [for (final v in (j['customVoices'] as List? ?? [])) CustomVoice.fromJson(Map<String, dynamic>.from(v))];
       reciter = j['reciter'] ?? reciter;
-      dhikrSize = (j['dhikrSize'] ?? 24).toDouble();
+      dhikrSize = (j['dhikrSize'] ?? 26).toDouble();
+      dhikrBold = j['dhikrBold'] ?? false;
+      dhikrLine = (j['dhikrLine'] ?? 2.0).toDouble();
+      showVirtue = j['showVirtue'] ?? true;
       prayedToday = Map<String, bool>.from(j['prayed'] ?? {});
       prayedDay = j['prayedDay'] ?? '';
       qada = List<int>.from(j['qada'] ?? qada);
@@ -355,7 +363,6 @@ class Settings extends ChangeNotifier {
           'wholeSurah': wholeSurah,
           'hifz': hifz,
           'mushafLight': mushafLight,
-          'quranPages2': quranPages,
           'mushafOffered': mushafOffered,
           'quranScale': quranScale,
           'dim': dim,
@@ -363,6 +370,8 @@ class Settings extends ChangeNotifier {
           'fajrChallenge': fajrChallenge,
           'endReminder': endReminder,
           'sunriseAlert': sunriseAlert,
+          'preSound': preSound,
+          'preSoundName': preSoundName,
           'myAdhkar': myAdhkar,
           'myAdhkarInDaily': myAdhkarInDaily,
           'sideOn': sideOn,
@@ -383,6 +392,9 @@ class Settings extends ChangeNotifier {
           'customVoices': [for (final v in customVoices) v.toJson()],
           'reciter': reciter,
           'dhikrSize': dhikrSize,
+          'dhikrBold': dhikrBold,
+          'dhikrLine': dhikrLine,
+          'showVirtue': showVirtue,
           'prayed': prayedToday,
           'prayedDay': prayedDay,
           'qada': qada,

@@ -8,7 +8,7 @@ import 'data/settings.dart';
 import 'screens/adhan_screen.dart';
 import 'screens/features.dart';
 import 'screens/hisn.dart';
-import 'screens/quran_reader.dart';
+import 'screens/quran_screens.dart';
 import 'screens/splash.dart';
 import 'services/account.dart';
 import 'services/audio.dart';
@@ -37,7 +37,6 @@ Future<void> main() async {
   await Settings.I.load();
   Mushaf.warm(); // the printed mushaf's layout, for ayat shown anywhere in its hand
   Updates.existingUser = Settings.I.onboarded;
-  await Account.I.init();
   await Notify.init();
   Notify.onOpen = _route;
   // tapped the floating adhan notification: open on the adhan screen
@@ -52,6 +51,9 @@ Future<void> main() async {
   Wear.listen(() {});
   WidgetsBinding.instance.addObserver(_Life());
   runApp(const SakinaApp());
+  // Firebase and Google sign-in wake up after the first frame: the app shows at once, the
+  // account screen updates itself when they're ready
+  Account.I.init();
   // a breath of sound on opening; never for an adhan launch, never in silent or vibrate mode
   if (Settings.I.openChime && Settings.I.onboarded && !(Notify.launchPayload?.startsWith('adhan:') ?? false)) NativeFiles.chime();
   if (Settings.I.onboarded) {
@@ -110,9 +112,9 @@ void _route(String payload) {
   } else if (payload.startsWith('read:')) {
     // the «وِردك» widget: straight back to the exact ayah
     final p = payload.split(':');
-    nav.push(MaterialPageRoute(builder: (_) => SurahReader(n: int.tryParse(p[1]) ?? 1, ayah: p.length > 2 ? int.tryParse(p[2]) : null))).then((_) => ReadMark.load());
+    QuranMeta.load().then((_) => nav.push(surahRoute(int.tryParse(p[1]) ?? 1, ayah: p.length > 2 ? int.tryParse(p[2]) : null))).then((_) => ReadMark.load());
   } else if (payload.startsWith('quran:')) {
-    nav.push(MaterialPageRoute(builder: (_) => SurahReader(n: int.tryParse(payload.substring(6)) ?? 18)));
+    QuranMeta.load().then((_) => nav.push(surahRoute(int.tryParse(payload.substring(6)) ?? 18)));
   }
 }
 

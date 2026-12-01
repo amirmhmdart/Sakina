@@ -16,7 +16,7 @@ android {
         // the same id as the phone app: Google Play pairs them, and the Data Layer only talks to the same id + key
         applicationId = "app.sakina.app"
         minSdk = 30 // Wear OS 3: Galaxy Watch4 and newer, Pixel Watch, every current Wear OS watch
-        targetSdk = 34
+        targetSdk = 35 // Google Play: Wear OS apps target Android 15 (API 35) from 31 Aug 2026
         versionCode = 100020 // phone 1.0.3+20, offset so Play can hold both
         versionName = "1.0.3"
     }

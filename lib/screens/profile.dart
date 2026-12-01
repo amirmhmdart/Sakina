@@ -43,7 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 2) return 'دلوقتي';
-    if (d.inHours < 1) return 'من ${d.inMinutes} دقيقة';
+    if (d.inHours < 1) return 'من ${d.inMinutes} ${minWord(d.inMinutes)}';
     if (d.inDays < 1) return 'من ${d.inHours} ساعة';
     return 'من ${d.inDays} يوم';
   }

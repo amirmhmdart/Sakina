@@ -2,14 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/mushaf.dart';
 import '../data/quran.dart';
-import '../data/settings.dart';
 import '../theme.dart';
 import '../widgets/ico.dart';
 import '../widgets/quran_text.dart';
 import 'home.dart';
 import 'quran_reader.dart';
 
-export 'quran_reader.dart' show SurahReader, MushafReader, openMushaf, pickReciter;
+export 'quran_reader.dart' show MushafReader, openMushaf, pickReciter;
 
 /// Surah number inside an eight-pointed star (two overlapping squares), sized so even "114" fits.
 class SurahBadge extends StatelessWidget {
@@ -56,19 +55,16 @@ class _StarPainter extends CustomPainter {
   bool shouldRepaint(_StarPainter o) => false;
 }
 
-/// A surah opens in the page-by-page mushaf (swipe right and left), or in the long scroll if the
-/// owner chose that in «تخصيص».
+/// A surah opens in the page-by-page mushaf (swipe right and left): from 1.0.4 the only way to read.
 Future<void> openSurah(BuildContext context, int n, {int? ayah}) async {
-  if (Settings.I.quranPages) {
-    await QuranMeta.load();
-    if (!context.mounted) return;
-    final page = QuranMeta.pageOf(n, ayah ?? 1);
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => MushafReader(page: page, focus: ayah == null ? null : (n, ayah))));
-  } else {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => SurahReader(n: n, ayah: ayah)));
-  }
+  await QuranMeta.load();
+  if (!context.mounted) return;
+  await Navigator.push(context, surahRoute(n, ayah: ayah));
   ReadMark.load();
 }
+
+/// The mushaf open at surah [n] (and [ayah], shown selected). [QuranMeta] must be loaded.
+Route<void> surahRoute(int n, {int? ayah}) => MaterialPageRoute(builder: (_) => MushafReader(page: QuranMeta.pageOf(n, ayah ?? 1), focus: ayah == null ? null : (n, ayah)));
 
 class QuranTab extends StatefulWidget {
   const QuranTab({super.key});

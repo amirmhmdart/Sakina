@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../data/adhkar.dart';
 import '../data/prayer.dart';
 import '../data/settings.dart';
+import 'updates.dart' show kPlayStore;
 
 /// «أذكار على جنب الشاشة»: builds what the native card shows (SideDhikr.kt) and when.
 /// Every text is a sourced dhikr from the app (or one of the owner's own), with its source under it.
@@ -46,7 +47,7 @@ class Side {
     }
 
     return {
-      'on': s.sideOn,
+      'on': s.sideOn && !kPlayStore, // not in the Google Play build (no «display over other apps» there)
       'every': s.sideEvery,
       'from': s.sideFrom,
       'to': s.sideTo,

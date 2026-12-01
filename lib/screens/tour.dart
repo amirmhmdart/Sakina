@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/settings.dart';
+import '../services/notify.dart';
+import '../services/updates.dart' show kPlayStore;
 import '../theme.dart';
 import '../widgets/ico.dart';
 
@@ -12,11 +14,19 @@ class TourScreen extends StatefulWidget {
   @override
   State<TourScreen> createState() => _TourScreenState();
 
+  /// True while the tour is on screen: the notifications question waits for it to end.
+  static bool open = false;
+
   static Future<void> showOnce(BuildContext context) async {
     if (Settings.I.tourSeen) return;
     Settings.I.tourSeen = true;
     await Settings.I.save();
-    if (context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => const TourScreen()));
+    if (!context.mounted) return;
+    open = true;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const TourScreen()));
+    open = false;
+    // asked here, once the tour is over, instead of on top of its first page
+    if (!await Notify.notificationsOk()) await Notify.requestNotifications();
   }
 }
 
@@ -57,7 +67,7 @@ const _steps = [
   _Step(
     'quran',
     'القرآن والمصحف',
-    'بخط مصحف المدينة المطبوع: السورة كلها لتحت والسور القصيرة ورا بعض، أو صفحات زي المصحف الورقي من التخصيص. نهاري أو ليلي، وكبّر الخط على مزاجك.',
+    'بخط مصحف المدينة المطبوع، صفحات زي المصحف الورقي تقلّب يمين وشمال. نهاري أو ليلي، وكبّر الخط على مزاجك.',
     'دوس على أي آية: «افهمها» للتفسير ومعاني الكلمات وسبب النزول، «استمع» للتلاوة. المشغّل بيظهر بس لما تحتاجه.',
     'لكل الناس.',
   ),
@@ -69,11 +79,13 @@ const _steps = [
     'اختار مدتها: أسبوع، شهر، أو «على قدّك» بعدد الأيام أو الأجزاء.',
     'لو عايز تختم بانتظام.',
   ),
-  _Step('shield', 'الأذكار والأدعية', 'من حصن المسلم والقرآن، وكل ذكر مكتوب جنبه مصدره.', 'دوس في أي حتة عشان تعدّ، وبينقلك للي بعده لوحده. وتقدر تضيف «أذكاري» الخاصة بيك.', 'لكل الناس.'),
+  _Step('shield', 'الأذكار والأدعية', 'من حصن المسلم والقرآن، وكل ذكر مكتوب جنبه مصدره.', 'دوس في أي حتة عشان تعدّ، وبينقلك للي بعده لوحده، أو اسحب يمين وشمال. ومن «Aa» كبّر الخط وخليه عريض. وتقدر تضيف «أذكاري» الخاصة بيك.', 'لكل الناس.'),
   _Step(
     'wand',
     'التخصيص',
-    '20 لوحة للسما أو «سمايا» تختار لوحة لكل صفحة، وتعتيم للخلفية، ولون زخارف المصحف، والتلاوة المتصلة، ووضع الحفظ، وتحدّي الفجر، وأذكار على جنب الشاشة.',
+    kPlayStore
+        ? '20 لوحة للسما أو «سمايا» تختار لوحة لكل صفحة، وتعتيم للخلفية، ولون زخارف المصحف، والتلاوة المتصلة، ووضع الحفظ، وتحدّي الفجر.'
+        : '20 لوحة للسما أو «سمايا» تختار لوحة لكل صفحة، وتعتيم للخلفية، ولون زخارف المصحف، والتلاوة المتصلة، ووضع الحفظ، وتحدّي الفجر، وأذكار على جنب الشاشة.',
     'من «المزيد ← التخصيص». كل حاجة فيه مقفولة من الأول، شغّل اللي يناسبك.',
     'لو عايز سكينة على مزاجك.',
   ),

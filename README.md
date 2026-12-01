@@ -7,27 +7,26 @@
 **الصلاة والقرآن والأذكار، من غير دوشة.**
 أبلكيشن هادي لكل يوم على أندرويد، وعلى ساعتك كمان. مجاني، من غير إعلانات، ومن غير تتبّع.
 
-> **نسخة ⁦1.0.3⁩**: متاحة دلوقتي. قريبًا على Google Play. اللي مسطّب نسخة قديمة هيوصله التحديث جوه الأبلكيشن.
+> **نسخة ⁦1.0.4⁩**: متاحة دلوقتي. قريبًا على Google Play. اللي مسطّب نسخة قديمة هيوصله التحديث جوه الأبلكيشن.
 > [نزّل آخر نسخة من صفحة الـ Releases](https://github.com/amirmhmdart/Sakina/releases)
 
-## الجديد في 1.0.3
+## الجديد في 1.0.4
 
-- **مصحف المدينة** بخط المصحف المطبوع في كل القرآن: السورة لتحت والسور القصيرة ورا بعض، أو صفحات زي الورقي. كبّر الخط على مزاجك، ونزّل المصحف كله عشان يفتح من غير نت.
-- **الأذان أهدى**: الشاشة بتطفي لوحدها بعد 15 ثانية، ووقّفه بزرار الصوت أو اقلب الموبايل، ولكل صلاة مؤذن ودرجة صوت. و«إيقاف» على الساعة بيوقّف الموبايل كمان.
-- **شكل جديد**: 20 لوحة للسما بألوان بتمشي معاها، وزجاج في كل حتة، و«سمايا»، والويدجتس والساعة بنفس اللوحات.
-- **مكانك بالظبط**: اسم منطقتك، والمواقيت بتتظبط لوحدها لو اتنقلت.
-- **الساعة أوضح**: خلفيات هادية من غير شموس، وكلام أكبر، وبتاخد السما من الموبايل.
+- **أنعم من الأول للآخر**: تقليب المصحف من غير نتشة، والسكرول أخف، والرجوع لأي تاب فوري ومكانك محفوظ، والأبلكيشن بيفتح أسرع.
+- **المصحف صفحات**: كل سورة بتفتح في المصحف صفحات زي الورقي، تقلّب يمين وشمال، في القراءة وفي الختمة.
+- **الأذكار أريح**: العداد والأزرار تحت صباعك، واسحب يمين وشمال تنقل. وفضل كل ذكر باين بالدهبي، ومن «Aa» كبّر الخط وخليه عريض.
+- **جرس سكينة**: التنبيه قبل الأذان والإقامة ليهم جرس خاص مختلف عن إشعارات الموبايل، وتقدر تختار صوت من عندك للتنبيه قبل الأذان.
 
 ## فيه إيه
 
 - **20 لوحة مرسومة للسما** في 4 عائلات (الفجر، النهار، المغرب، الليل) بتمشي مع وقتك، وألوان الأبلكيشن بتمشي معاها، وزجاج هادي في كل حتة. أو «سمايا»: تختار لوحة لكل صفحة.
-- **بخط مصحف المدينة المطبوع** (خطوط مجمع الملك فهد لكل صفحة): السورة كلها لتحت والسور القصيرة ورا بعض، أو صفحات 15 سطر زي المصحف الورقي، والسطر مظبوط من الجنبين.
+- **بخط مصحف المدينة المطبوع** (خطوط مجمع الملك فهد لكل صفحة): صفحات 15 سطر زي المصحف الورقي، تقلّب يمين وشمال، والسطر مظبوط من الجنبين.
 - **10 ويدجتس للشاشة الرئيسية**: الصلاة الجاية، الخمس صلوات، رحلة الشمس، اليوم، التقويم الهجري، سطر شفاف، ذكر الوقت، السبحة، وِردك، وصلّيت؟.
 - **صامت وقت الصلاة** (اختياري): الموبايل بيبقى صامت أو هزاز لوحده بعد كل أذان، وبيرجع زي ما كان لما الصلاة تخلص.
 - **مواقيت صلاة مظبوطة بالدقيقة**: بتتحسب على الموبايل نفسه من غير نت، ومظبوطة على مواقيت المصلّي (الفجر 20°، العشاء 17.5°). وفيه طرق حساب لكل البلاد وتعديل لكل صلاة لو حبيت.
 - **الأذان في وقته حتى والموبايل في إيدك**: مشغّل أذان خاص بيظهر كإشعار عائم فوق أي حاجة. تدوس عليه يفتح شاشة الأذان، تسحبه يقف. ليه صوت لوحده، وتقدر تخلّيه يشتغل حتى في الصامت وعدم الإزعاج. و10 أصوات أذان منهم أذان الشيخ محمد رفعت.
 - **تذكيرات هادية مش زحمة**: منظّم بيحط حد أقصى للتذكيرات في اليوم، ويسكت في ساعات الهدوء، ويبعد عن وقت الأذان، ومبيفكّركش بأذكار قريتها خلاص. وبيفكّرك بالمناسبات (عرفة، العيد، عاشوراء، الأيام البيض…) وكل واحدة بمصدرها.
-- **القرآن**: قارئ سور ومصحف المدينة كامل 604 صفحة بخط مجمع الملك فهد. دوس على أي آية تلاقي التفسير والترجمة والاستماع والحفظ والمشاركة. وتلاوة آية بآية من أكتر من قارئ، مع سرعة وتكرار ومؤقّت نوم.
+- **القرآن**: مصحف المدينة كامل 604 صفحة بخط مجمع الملك فهد. دوس على أي آية تلاقي التفسير والترجمة والاستماع والحفظ والمشاركة. وتلاوة آية بآية من أكتر من قارئ، مع سرعة وتكرار ومؤقّت نوم.
 - **بيفتكر وقفت فين**: بيرجّعك للآية اللي وقفت عندها بالظبط.
 - **ختمة بتمشي لوحدها**: ورد يومي بيتحسب من قرايتك، و30 نجمة واحدة لكل جزء، ودعاء الختم لما تخلّص.
 - **أذكار وأدعية كل واحد فيها بمصدره**: من حصن المسلم والقرآن، ومفيش ذكر من غير مصدر.
@@ -105,11 +104,11 @@ adb install Sakina-1.0.3-watch.apk
 - **التلاوات**: mp3quran.net وeveryayah.com. **التفسير والترجمة**: alquran.cloud.
 - **الأذكار**: حصن المسلم (hisnmuslim.com)، وكل ذكر مكتوب جنبه مصدره.
 - **حساب المواقيت**: مكتبة `adhan` على الموبايل و`adhan2` على الساعة.
-- **خطوط الواجهة**: IBM Plex Sans Arabic وNoto Naskh Arabic وAmiri Quran (SIL Open Font License).
+- **خطوط الواجهة**: IBM Plex Sans Arabic وNoto Naskh Arabic (SIL Open Font License).
 
 ## المطوّر
 
-أمير محمد · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/)
+أمير محمد · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/) · amirmhmdart@gmail.com
 لو عندك اقتراح أو لقيت مشكلة، افتح [Issue](https://github.com/amirmhmdart/Sakina/issues) أو ابعتلي.
 
 </div>
@@ -118,19 +117,19 @@ adb install Sakina-1.0.3-watch.apk
 
 ## English
 
-**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 1.0.3.** Google Play is coming soon.
+**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 1.0.4.** Google Play is coming soon.
 
 ### Features
 
 - **One living sky**: the background is a single sky that follows the time of day in your city (fajr glow, sunrise behind the hill, the sun at dhuhr, a red maghrib, a purple night with a crescent, stars, thin clouds and the odd shooting star), shared by every tab, pixel for pixel.
-- **Justified Qur'an text**: the mushaf and surah reader now run edge to edge, like a printed mushaf.
+- **The printed Madinah mushaf**: every surah opens in 15-line pages you turn left and right, edge to edge like the printed copy.
 - **10 home-screen widgets**: next prayer, the five prayers, the sun's path, Today, Hijri calendar, a transparent line, dhikr of the time, tasbih, wird (opens the exact ayah) and «صلّيت؟».
 - **Quiet during prayer** (optional): the phone goes silent or vibrate after each adhan and comes back as it was when the prayer is over.
 - **Update notice**: Sakina tells you when a new version is out, with what's new.
 - **Prayer times** computed on the device, tuned to match AlMosaly's times for Egypt (Fajr 20°, Isha 17.5°), with methods for every region and offsets for each prayer.
 - **Adhan player**: a native player with a floating heads-up notification (tap to open the adhan screen, swipe to stop), its own volume, an option to play through silent mode and Do Not Disturb, and 10 voices including Sheikh Muhammad Refaat.
 - **Calm reminder planner**: a daily cap, quiet hours, spacing away from the adhan, no reminder for adhkar you've already read, and occasions (Arafah, Eid, Ashura, the white days…) each with its source.
-- **Qur'an**: a surah reader and the full 604-page Madinah mushaf. Tap any ayah for tafsir, translation, audio, saving or sharing. Ayah-by-ayah recitation with speed, repeat and a sleep timer.
+- **Qur'an**: the full 604-page Madinah mushaf. Tap any ayah for tafsir, translation, audio, saving or sharing. Ayah-by-ayah recitation with speed, repeat and a sleep timer.
 - **Reading stop**: Sakina takes you back to the exact ayah you stopped at.
 - **Khatma** that follows your reading by itself: a daily wird, 30 stars (one per juz), and du'a khatm when you finish.
 - **Adhkar and duas**, each with its source (Hisn al-Muslim, the Qur'an).
@@ -171,6 +170,6 @@ No ads, no analytics, no trackers. Prayer times are computed on the device and y
 - **Recitations**: mp3quran.net, everyayah.com. **Tafsir and translation**: alquran.cloud.
 - **Adhkar**: Hisn al-Muslim (hisnmuslim.com). Every dhikr shows its source.
 - **Prayer-time math**: `adhan` (phone) and `adhan2` (watch).
-- **UI fonts**: IBM Plex Sans Arabic, Noto Naskh Arabic, Amiri Quran (SIL Open Font License).
+- **UI fonts**: IBM Plex Sans Arabic, Noto Naskh Arabic (SIL Open Font License).
 
-Developer: Amir Mohamed · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/)
+Developer: Amir Mohamed · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/) · amirmhmdart@gmail.com

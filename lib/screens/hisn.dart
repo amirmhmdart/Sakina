@@ -140,14 +140,15 @@ class _HisnTabState extends State<HisnTab> {
 
 /// One dhikr at a time with a tap counter; tapping anywhere on the card counts, and it moves on by itself.
 class AdhkarReader extends StatefulWidget {
-  const AdhkarReader({super.key, required this.chapter});
+  const AdhkarReader({super.key, required this.chapter, this.start = 0});
   final Chapter chapter;
+  final int start; // the dhikr it opens on
   @override
   State<AdhkarReader> createState() => _AdhkarReaderState();
 }
 
 class _AdhkarReaderState extends State<AdhkarReader> {
-  int i = 0;
+  late int i = widget.start;
   late List<int> counts = List.filled(widget.chapter.items.length, 0);
   int taps = 0;
 
@@ -178,49 +179,101 @@ class _AdhkarReaderState extends State<AdhkarReader> {
     }
   }
 
+  final _sc = ScrollController();
+  /// The virtue is further down than the eye reaches: a small «فضله» key shows the way to it.
+  final _virtueBelow = ValueNotifier(false);
+  final _virtueKey = GlobalKey();
+
+  void _checkBelow() {
+    final d = widget.chapter.items[i];
+    final ctx = _virtueKey.currentContext;
+    if (d.virtue == null || !Settings.I.showVirtue || ctx == null || !_sc.hasClients) {
+      _virtueBelow.value = false;
+      return;
+    }
+    final box = ctx.findRenderObject() as RenderBox?;
+    final view = _sc.position.context.notificationContext?.findRenderObject() as RenderBox?;
+    if (box == null || view == null || !box.attached || !view.attached) return;
+    final y = box.localToGlobal(Offset.zero, ancestor: view).dy;
+    _virtueBelow.value = y > view.size.height - 40;
+  }
+
+  /// Swipe the text sideways to move on, like turning a page (right: the next one, as in the mushaf).
+  void _swipe(DragEndDetails e) {
+    final v = e.primaryVelocity ?? 0;
+    final n = widget.chapter.items.length;
+    if (v > 300 && i < n - 1) {
+      HapticFeedback.selectionClick();
+      setState(() => i++);
+    } else if (v < -300 && i > 0) {
+      HapticFeedback.selectionClick();
+      setState(() => i--);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final s = Settings.I;
     final d = widget.chapter.items[i];
     final done = counts[i] >= d.count;
     final allDone = i == widget.chapter.items.length - 1 && done;
     // «التخصيص»: the morning adhkar on paper, the evening ones on a deeper night (flat colours, no blur)
-    final day = widget.chapter.title == 'أذكار الصباح' && Settings.I.adhkarDayLight;
-    final night = widget.chapter.title == 'أذكار المساء' && Settings.I.adhkarNightDark;
+    final day = widget.chapter.title == 'أذكار الصباح' && s.adhkarDayLight;
+    final night = widget.chapter.title == 'أذكار المساء' && s.adhkarNightDark;
     final ink = day ? _Day.ink : SK.pearl;
     final sub = day ? _Day.sub : SK.text3;
     final sub2 = day ? _Day.sub : SK.text2;
     final ring = day ? _Day.line : Colors.white12;
+    final gold = day ? _Day.candle : SK.candle;
     Widget card({required Widget child}) => day
         ? Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.72), borderRadius: BorderRadius.circular(26), border: Border.all(color: _Day.line)), child: child)
         : Glass(radius: 26, padding: const EdgeInsets.all(18), tint: night ? const Color(0x0DFFFFFF) : const Color(0x11FFFFFF), child: child);
     Widget sheet({required Widget child}) => !(day || night)
-        ? Sheet(padding: const EdgeInsets.fromLTRB(16, 10, 16, 24), child: child)
+        ? Sheet(padding: const EdgeInsets.fromLTRB(16, 10, 16, 20), child: child)
         : Container(
             decoration: BoxDecoration(
               color: day ? _Day.paper : const Color(0xFF0A0710),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
               border: Border(top: BorderSide(color: day ? _Day.line : Colors.white.withValues(alpha: 0.12))),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Center(child: Container(width: 36, height: 5, margin: const EdgeInsets.only(bottom: 14), decoration: BoxDecoration(color: day ? _Day.line : Colors.white24, borderRadius: BorderRadius.circular(3)))),
               child,
             ]),
           );
     Widget button(String label, VoidCallback? onTap, {bool primary = false}) => !day
-        ? (primary ? PearlButton(label, onTap: onTap, height: 46) : GlassButton(label, onTap: onTap, height: 46))
+        ? (primary ? PearlButton(label, onTap: onTap, height: 50) : GlassButton(label, onTap: onTap, height: 50))
         : SizedBox(
-            height: 46,
+            height: 50,
             child: primary
                 ? OutlinedButton(style: OutlinedButton.styleFrom(backgroundColor: _Day.ink.withValues(alpha: 0.08), foregroundColor: _Day.ink, side: const BorderSide(color: _Day.ink, width: 1.2), shape: const StadiumBorder(), textStyle: SK.t(16, w: FontWeight.w600)), onPressed: onTap, child: Text(label))
-                : OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: _Day.ink, side: const BorderSide(color: _Day.line), shape: const StadiumBorder(), textStyle: SK.t(15)), onPressed: onTap, child: Text(label)),
+                : OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: _Day.ink, disabledForegroundColor: _Day.sub.withValues(alpha: 0.35), side: const BorderSide(color: _Day.line), shape: const StadiumBorder(), textStyle: SK.t(15)), onPressed: onTap, child: Text(label)),
           );
+    // a round side key in the thumb zone, either side of the counter
+    Widget side(Widget icon, String label, VoidCallback onTap) => GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: SizedBox(
+            width: 64,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              day
+                  ? Container(width: 48, height: 48, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.72), border: Border.all(color: _Day.line)), child: icon)
+                  : Glass(radius: 999, child: SizedBox(width: 48, height: 48, child: Center(child: icon))),
+              const SizedBox(height: 5),
+              Text(label, style: SK.t(11, c: sub)),
+            ]),
+          ),
+        );
+    final virtue = s.showVirtue ? d.virtue : null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _checkBelow() : null);
     return Scaffold(
       body: Stack(children: [
-        Positioned.fill(child: LivingBackground(image: 'assets/bg/adhkar.jpg', pulse: taps, orbAt: top + 95)),
+        Positioned.fill(child: LivingBackground(image: 'assets/bg/adhkar.jpg', pulse: taps, orbAt: top + 70)),
         Positioned.fill(
-          top: math.max(top + 64, Backdrop.horizonY(MediaQuery.sizeOf(context))),
+          // a short band of sky up top; the reading starts high so long adhkar aren't cut
+          top: top + 120,
           child: sheet(
             child: Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -232,78 +285,150 @@ class _AdhkarReaderState extends State<AdhkarReader> {
                 const SizedBox(height: 6),
                 ClipRRect(borderRadius: BorderRadius.circular(2), child: LinearProgressIndicator(value: (i + (done ? 1 : 0)) / widget.chapter.items.length, minHeight: 3, color: day ? SK.lilacDeep : SK.lilac, backgroundColor: ring)),
                 const SizedBox(height: 12),
+                // the reading: the whole area counts a tap, and a sideways swipe moves on
                 Expanded(
-                  // The whole area counts (not just the card), and the card hugs its text.
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: tap,
-                    child: Column(children: [
-                      Flexible(
-                        child: card(
-                      child: SingleChildScrollView(
+                    onHorizontalDragEnd: _swipe,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (_) {
+                        _checkBelow();
+                        return false;
+                      },
+                      child: Stack(children: [
+                        Positioned.fill(
+                          child: SingleChildScrollView(
+                      key: ValueKey(i),
+                      controller: _sc,
+                      child: card(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          Text(d.text, textAlign: TextAlign.center, style: TextStyle(fontFamily: SK.dhikr, fontFamilyFallback: const [SK.naskh], fontSize: Settings.I.dhikrSize * (d.text.length > 160 ? 0.9 : 1), height: 2.0, color: ink)),
-                          if (d.virtue != null) ...[const SizedBox(height: 10), Text(d.virtue!, style: SK.t(13, c: sub2, h: 1.7))],
-                          const SizedBox(height: 10),
+                          Text(
+                            d.text,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontFamily: SK.dhikr, fontFamilyFallback: const [SK.naskh], fontSize: s.dhikrSize * (d.text.length > 220 ? 0.92 : 1), fontWeight: s.dhikrBold ? FontWeight.w700 : FontWeight.w400, height: s.dhikrLine, color: ink),
+                          ),
+                          // its virtue: a block of its own in candle gold, so nobody misses it
+                          if (virtue != null) ...[
+                            const SizedBox(height: 16),
+                            Container(
+                              key: _virtueKey,
+                              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                              decoration: BoxDecoration(
+                                color: gold.withValues(alpha: day ? 0.08 : 0.07),
+                                borderRadius: BorderRadius.circular(16),
+                                border: BorderDirectional(start: BorderSide(color: gold.withValues(alpha: 0.7), width: 2.5)),
+                              ),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('فضله', style: SK.t(12.5, w: FontWeight.w600, c: gold)),
+                                const SizedBox(height: 4),
+                                Text(virtue, style: SK.t(15.5, c: day ? _Day.ink : const Color(0xFFF1E2C8), h: 1.75)),
+                              ]),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
                           Row(children: [
-                            day
-                                ? Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: SK.lilacDeep.withValues(alpha: 0.12)), child: Text(d.source, style: SK.t(11.5, c: SK.lilacDeep)))
-                                : LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), child: Text(d.source, style: SK.t(11.5, c: SK.lilacSoft))),
+                            Flexible(
+                              child: day
+                                  ? Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: SK.lilacDeep.withValues(alpha: 0.12)), child: Text(d.source, style: SK.t(11.5, c: SK.lilacDeep)))
+                                  : LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), child: Text(d.source, style: SK.t(11.5, c: SK.lilacSoft))),
+                            ),
                             const SizedBox(width: 8),
                             Text('× ${d.count}', style: SK.t(12, c: sub)),
                             const Spacer(),
                             IconButton(
                               visualDensity: VisualDensity.compact,
-                              onPressed: () => SharePlus.instance.share(ShareParams(text: '${d.text}\n\n${d.source}\n— من تطبيق سكينة')),
-                              icon: Ico('share', size: 18, color: sub2),
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
+                              tooltip: 'المفضلة',
                               onPressed: () {
-                                final s = Settings.I, t = widget.chapter.title;
+                                final t = widget.chapter.title;
                                 s.favourites.contains(t) ? s.favourites.remove(t) : s.favourites.add(t);
                                 s.save();
                                 setState(() {});
                               },
-                              icon: Ico('heart', size: 18, color: Settings.I.favourites.contains(widget.chapter.title) ? SK.candle : sub2, fill: Settings.I.favourites.contains(widget.chapter.title) ? 'x' : 'none'),
+                              icon: Ico('star', size: 18, color: s.favourites.contains(widget.chapter.title) ? SK.candle : sub2, fill: s.favourites.contains(widget.chapter.title) ? 'x' : 'none'),
                             ),
                           ]),
                         ]),
                       ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (taps == 0) Text('اضغط في أي حتة عشان تعدّ', style: SK.t(12, c: sub)),
-                    ]),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Center(
-                  child: GestureDetector(
-                    onTap: tap,
-                    child: SizedBox(
-                      width: 150,
-                      height: 150,
-                      child: Stack(alignment: Alignment.center, children: [
-                        SizedBox(width: 150, height: 150, child: CircularProgressIndicator(value: counts[i] / d.count, strokeWidth: 5, color: day ? _Day.candle : SK.candle, backgroundColor: ring, strokeCap: StrokeCap.round)),
-                        day
-                            ? Container(width: 136, height: 136, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.72), border: Border.all(color: _Day.line)))
-                            : Glass(radius: 999, child: SizedBox(width: 136, height: 136)),
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          TweenAnimationBuilder<double>(
-                            key: ValueKey(taps),
-                            tween: Tween(begin: 0.86, end: 1),
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeOutBack,
-                            builder: (_, v, c) => Transform.scale(scale: v, child: c),
-                            child: Text('${counts[i]}', style: SK.t(48, w: FontWeight.w200, c: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
                           ),
-                          Text(allDone ? 'تقبّل الله' : (done ? 'جاي اللي بعده' : 'من ${d.count}'), style: SK.t(12, c: allDone ? (day ? _Day.candle : SK.candle) : sub)),
-                        ]),
+                        ),
+                        // «فضله ↓»: the virtue is below the fold
+                        Positioned(
+                          bottom: 10,
+                          left: 0,
+                          right: 0,
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: _virtueBelow,
+                            builder: (_, below, _) => IgnorePointer(
+                              ignoring: !below,
+                              child: AnimatedOpacity(
+                                opacity: below ? 1 : 0,
+                                duration: const Duration(milliseconds: 220),
+                                child: Center(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      final c = _virtueKey.currentContext;
+                                      if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic, alignment: 0.1);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(999),
+                                        color: day ? _Day.paper : const Color(0xF0241830),
+                                        border: Border.all(color: gold.withValues(alpha: 0.55)),
+                                      ),
+                                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                        Text('فضله', style: SK.t(13, w: FontWeight.w600, c: gold)),
+                                        const SizedBox(width: 6),
+                                        RotatedBox(quarterTurns: 1, child: Ico('back', size: 13, color: gold)),
+                                      ]),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ]),
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                SizedBox(height: 16, child: Center(child: taps == 0 ? Text('دوس في أي حتة عشان تعدّ، واسحب يمين وشمال تنقل', style: SK.t(11.5, c: sub)) : null)),
+                const SizedBox(height: 10),
+                // the thumb zone: the counter and its two keys, all within reach of one hand
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  side(Text('Aa', style: SK.t(17, w: FontWeight.w600, c: ink)), 'الخط', () => _style(day: day)),
+                  Expanded(
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: tap,
+                        child: SizedBox(
+                          width: 140,
+                          height: 140,
+                          child: Stack(alignment: Alignment.center, children: [
+                            SizedBox(width: 140, height: 140, child: CircularProgressIndicator(value: counts[i] / d.count, strokeWidth: 5, color: gold, backgroundColor: ring, strokeCap: StrokeCap.round)),
+                            day
+                                ? Container(width: 127, height: 127, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.72), border: Border.all(color: _Day.line)))
+                                : Glass(radius: 999, child: SizedBox(width: 127, height: 127)),
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                              TweenAnimationBuilder<double>(
+                                key: ValueKey(taps),
+                                tween: Tween(begin: 0.86, end: 1),
+                                duration: const Duration(milliseconds: 320),
+                                curve: Curves.easeOutBack,
+                                builder: (_, v, c) => Transform.scale(scale: v, child: c),
+                                child: Text('${counts[i]}', style: SK.t(46, w: FontWeight.w200, c: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                              ),
+                              Text(allDone ? 'تقبّل الله' : (done ? 'جاي اللي بعده' : 'من ${d.count}'), style: SK.t(12, c: allDone ? gold : sub)),
+                            ]),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                  side(Ico('share', size: 19, color: ink), 'مشاركة', () => SharePlus.instance.share(ShareParams(text: '${d.text}\n\n${d.virtue != null ? '${d.virtue}\n\n' : ''}${d.source}\n— من تطبيق سكينة'))),
+                ]),
                 const SizedBox(height: 14),
                 Row(children: [
                   Expanded(child: button('السابق', i > 0 ? () => setState(() => i--) : null)),
@@ -323,40 +448,42 @@ class _AdhkarReaderState extends State<AdhkarReader> {
             const Spacer(),
             if (widget.chapter.audio)
               ValueListenableBuilder<String?>(
-              valueListenable: Listen.now,
-              builder: (_, now, _) {
-                final on = now == 'hisn:${widget.chapter.title}';
-                return HeaderChip(
-                  onTap: () async {
-                    if (on) return Listen.stop();
-                    final url = await HisnAudio.urlFor(widget.chapter.title);
-                    if (url != null) {
-                      Listen.toggle('hisn:${widget.chapter.title}', url);
-                    } else if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('الصوت محتاج إنترنت', style: SK.t(13))));
-                    }
-                  },
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [Ico(on ? 'pause' : 'headphones', size: 17, color: SK.lilac), const SizedBox(width: 6), Text(on ? 'إيقاف' : 'استمع', style: SK.t(13))]),
-                );
-              },
-            ),
-            const SizedBox(width: 8),
-            HeaderChip(onTap: () => _size(-2), child: Text('أ-', style: SK.t(14))),
-            const SizedBox(width: 6),
-            HeaderChip(onTap: () => _size(2), child: Text('أ+', style: SK.t(14))),
+                valueListenable: Listen.now,
+                builder: (_, now, _) {
+                  final on = now == 'hisn:${widget.chapter.title}';
+                  return HeaderChip(
+                    onTap: () async {
+                      if (on) return Listen.stop();
+                      final url = await HisnAudio.urlFor(widget.chapter.title);
+                      if (url != null) {
+                        Listen.toggle('hisn:${widget.chapter.title}', url);
+                      } else if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('الصوت محتاج إنترنت', style: SK.t(13))));
+                      }
+                    },
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [Ico(on ? 'pause' : 'headphones', size: 17, color: SK.lilac), const SizedBox(width: 6), Text(on ? 'إيقاف' : 'استمع', style: SK.t(13))]),
+                  );
+                },
+              ),
           ]),
         ),
       ]),
     );
   }
 
-  void _size(double d) {
-    setState(() => Settings.I.dhikrSize = (Settings.I.dhikrSize + d).clamp(16, 34));
-    Settings.I.save();
-  }
+  /// «Aa»: the adhkar's size, weight and spacing, and the virtue on or off, seen live as you change them.
+  Future<void> _style({required bool day}) => showModalBottomSheet(
+        context: context,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black26,
+        isScrollControlled: true,
+        builder: (_) => DhikrStyleSheet(onChanged: () => setState(() {})),
+      );
 
   @override
   void dispose() {
+    _sc.dispose();
+    _virtueBelow.dispose();
     if (Listen.now.value?.startsWith('hisn:') ?? false) Listen.stop();
     super.dispose();
   }
@@ -473,4 +600,94 @@ abstract final class _Day {
   static const sub = Color(0x99231629);
   static const line = Color(0x1F231629);
   static const candle = Color(0xFFB0702E);
+}
+
+
+/// «شكل الأذكار»: size, weight, line spacing and the virtue, with a live sample.
+class DhikrStyleSheet extends StatefulWidget {
+  const DhikrStyleSheet({super.key, required this.onChanged});
+  final VoidCallback onChanged;
+  @override
+  State<DhikrStyleSheet> createState() => _DhikrStyleSheetState();
+}
+
+class _DhikrStyleSheetState extends State<DhikrStyleSheet> {
+  void _set(void Function(Settings s) f) {
+    HapticFeedback.selectionClick();
+    setState(() => f(Settings.I));
+    Settings.I.save();
+    widget.onChanged();
+  }
+
+  Widget _seg(List<String> labels, int sel, ValueChanged<int> on) => Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          for (var i = 0; i < labels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => on(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: sel == i ? kGlassOn : Colors.transparent, borderRadius: BorderRadius.circular(10), border: Border.all(color: sel == i ? kGlassOnEdge : Colors.transparent)),
+                  child: Text(labels[i], style: SK.t(13, w: sel == i ? FontWeight.w600 : FontWeight.w400, c: sel == i ? SK.pearl : SK.text2)),
+                ),
+              ),
+            ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Settings.I;
+    const lines = [1.7, 2.0, 2.4];
+    final li = lines.indexWhere((x) => (x - s.dhikrLine).abs() < 0.05);
+    return Sheet(
+      padding: EdgeInsets.fromLTRB(18, 10, 18, 18 + MediaQuery.paddingOf(context).bottom),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Text('شكل الأذكار', style: SK.t(18, w: FontWeight.w300)),
+        const SizedBox(height: 12),
+        Glass(
+          radius: 20,
+          tint: const Color(0x11FFFFFF),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Text(
+            'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: SK.dhikr, fontFamilyFallback: const [SK.naskh], fontSize: s.dhikrSize, fontWeight: s.dhikrBold ? FontWeight.w700 : FontWeight.w400, height: s.dhikrLine, color: SK.pearl),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Row(children: [
+          Text('الحجم', style: SK.t(14)),
+          const SizedBox(width: 10),
+          // small «أ» where the slider makes it smaller, big «أ» where it grows (the slider runs right to left)
+          Text('أ', style: TextStyle(fontFamily: SK.dhikr, fontSize: 15, color: SK.text3)),
+          Expanded(
+            child: Slider(
+              value: s.dhikrSize.clamp(18, 40),
+              min: 18,
+              max: 40,
+              divisions: 11,
+              activeColor: SK.candle,
+              inactiveColor: Colors.white12,
+              onChanged: (v) => _set((s) => s.dhikrSize = v),
+            ),
+          ),
+          Text('أ', style: TextStyle(fontFamily: SK.dhikr, fontSize: 26, color: SK.text2)),
+        ]),
+        const SizedBox(height: 6),
+        _seg(['عادي', 'عريض'], s.dhikrBold ? 1 : 0, (i) => _set((s) => s.dhikrBold = i == 1)),
+        const SizedBox(height: 10),
+        _seg(['سطور متقاربة', 'عادية', 'واسعة'], li < 0 ? 1 : li, (i) => _set((s) => s.dhikrLine = lines[i])),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('فضل الذكر', style: SK.t(15)), Text('الحديث اللي جه فيه، تحت الذكر', style: SK.t(11.5, c: SK.text3))])),
+          Switch(value: s.showVirtue, onChanged: (v) => _set((s) => s.showVirtue = v), activeTrackColor: SK.lilacDeep, activeThumbColor: Colors.white),
+        ]),
+      ]),
+    );
+  }
 }

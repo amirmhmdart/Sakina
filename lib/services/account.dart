@@ -88,6 +88,43 @@ class Account extends ChangeNotifier {
   /// Everything worth carrying to another phone, straight from local storage.
   static const _keys = ['sakina.settings.v1', 'read.mark', 'khatma.plan', 'quran.size2', 'mushaf.size2', 'mushaf.last', 'quran.last'];
 
+  // Your location never leaves the phone, not even in the backup: the place stays on each phone.
+  static const _settingsKey = 'sakina.settings.v1';
+  static const _place = ['city', 'lat', 'lng', 'manual'];
+
+  static String? _withoutPlace(String? raw) {
+    if (raw == null) return null;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      for (final k in _place) {
+        j.remove(k);
+      }
+      return jsonEncode(j);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The cloud settings with this phone's own place kept.
+  static Object? _withPlaceOf(Object? cloud, String? local) {
+    if (cloud is! String) return cloud;
+    try {
+      final j = jsonDecode(cloud) as Map<String, dynamic>;
+      for (final k in _place) {
+        j.remove(k); // old backups carried it
+      }
+      if (local != null) {
+        final l = jsonDecode(local) as Map<String, dynamic>;
+        for (final k in _place) {
+          if (l.containsKey(k)) j[k] = l[k];
+        }
+      }
+      return jsonEncode(j);
+    } catch (_) {
+      return cloud;
+    }
+  }
+
   Future<void> backup() async {
     if (!signedIn) return;
     busy = true;
@@ -97,7 +134,7 @@ class Account extends ChangeNotifier {
       final prefs = <String, dynamic>{};
       for (final k in sp.getKeys()) {
         if (!_keys.contains(k) && !k.startsWith('sakina.f.')) continue;
-        prefs[k] = sp.get(k);
+        prefs[k] = k == _settingsKey ? _withoutPlace(sp.getString(k)) : sp.get(k);
       }
       await _doc.set({'prefs': jsonEncode(prefs), 'updatedAt': FieldValue.serverTimestamp(), 'app': '0.9'});
       lastSync = DateTime.now();
@@ -123,7 +160,7 @@ class Account extends ChangeNotifier {
       final prefs = jsonDecode(raw) as Map<String, dynamic>;
       final sp = await SharedPreferences.getInstance();
       for (final e in prefs.entries) {
-        final v = e.value;
+        final v = e.key == _settingsKey ? _withPlaceOf(e.value, sp.getString(_settingsKey)) : e.value;
         if (v is String) await sp.setString(e.key, v);
         if (v is int) await sp.setInt(e.key, v);
         if (v is double) await sp.setDouble(e.key, v);

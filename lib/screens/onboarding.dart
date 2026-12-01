@@ -111,14 +111,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ('bell', 'الإشعارات', 'عشان الأذان والتذكير يوصلوك', Notify.requestNotifications),
           ('alarm', 'منبّه في الثانية', 'الأذان في وقته بالظبط', Notify.requestExactAlarms),
           ('sound', 'شاشة الأذان', 'تظهر فوق شاشة القفل', Notify.requestFullScreen),
-          ('battery', 'من غير توفير بطارية', 'Samsung: Never sleeping apps', Notify.requestBattery),
+          ('battery', 'من غير توفير بطارية', 'عشان الموبايل مايقفلش سكينة في الخلفية', Notify.requestBattery),
         ];
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('خطوة 2 من 2', textAlign: TextAlign.center, style: SK.t(12, c: SK.text3)),
           const SizedBox(height: 6),
           Text('عشان الأذان ميفوتكش', textAlign: TextAlign.center, style: SK.t(28, w: FontWeight.w200)),
           const SizedBox(height: 8),
-          Text('موبايلات Samsung بتنيّم التطبيقات عشان البطارية.\nالأذونات دي بتضمن إن الأذان يشتغل في وقته.', textAlign: TextAlign.center, style: SK.t(13, c: SK.text2, h: 1.7)),
+          Text('موبايلات كتير بتنيّم التطبيقات عشان البطارية.\nالأذونات دي بتضمن إن الأذان يشتغل في وقته.', textAlign: TextAlign.center, style: SK.t(13, c: SK.text2, h: 1.7)),
           const SizedBox(height: 12),
           Glass(
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -160,7 +160,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
 Future<City?> pickCity(BuildContext context) => showModalBottomSheet<City>(
       context: context,
-      backgroundColor: const Color(0xF2160C24),
+      backgroundColor: const Color(0xFF160C24),
       showDragHandle: true,
       isScrollControlled: true,
       builder: (_) => DraggableScrollableSheet(

@@ -12,6 +12,7 @@ import '../data/quran.dart' show arabicDigits, Quran, Surah;
 import '../widgets/quran_text.dart';
 import '../data/settings.dart';
 import '../services/notify.dart';
+import 'tour.dart' show TourScreen;
 import '../services/wear.dart';
 import '../widgets/sky_scenes.dart';
 import '../widgets/live_sky.dart';
@@ -31,7 +32,13 @@ class TodayTab extends StatefulWidget {
   State<TodayTab> createState() => _TodayTabState();
 }
 
-class _TodayTabState extends State<TodayTab> {
+class _TodayTabState extends State<TodayTab> with TabRevisit {
+  @override
+  void onRevisit() {
+    setState(() => now = DateTime.now());
+    _checkReminders();
+  }
+
   Timer? timer;
   DateTime now = DateTime.now();
   int dayOffset = 0; // browse other days with the arrows
@@ -64,7 +71,7 @@ class _TodayTabState extends State<TodayTab> {
     try {
       var notes = await Notify.notificationsOk();
       // a fresh install starts with notifications blocked: ask by itself (once), no hunting in settings
-      if (!notes && !_asked) {
+      if (!notes && !_asked && Settings.I.tourSeen && !TourScreen.open) {
         _asked = true;
         await Future.delayed(const Duration(milliseconds: 1200));
         notes = await Notify.requestNotifications();

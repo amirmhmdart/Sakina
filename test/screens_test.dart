@@ -91,10 +91,27 @@ void main() {
     'f_more': () => const HomeShell(initial: 4),
     'g_profile': () => const ProfileScreen(),
     'h_voices': () => const AdhanVoicesScreen(),
-    'i_surah': () => const SurahReader(n: 1),
+    'i_surah': () => const MushafReader(page: 1),
     'j_dhikr': () {
       Settings.I.adhkarDayLight = Settings.I.adhkarNightDark = false;
+      Settings.I..dhikrSize = 26..dhikrBold = false..dhikrLine = 2.0..showVirtue = true;
       return AdhkarReader(chapter: chapters[0]);
+    },
+    // a dhikr with its virtue (the hadith on it) under it
+    'j_dhikr_virtue': () {
+      final c = chapters.firstWhere((c) => c.title == 'أذكار الصباح');
+      return AdhkarReader(chapter: c, start: c.items.indexWhere((d) => d.virtue != null && d.text.length < 200));
+    },
+    // «Aa»: larger and bold, airy lines
+    'j_dhikr_bold': () {
+      Settings.I..dhikrSize = 32..dhikrBold = true..dhikrLine = 2.4;
+      final c = chapters.firstWhere((c) => c.title == 'أذكار الصباح');
+      return AdhkarReader(chapter: c, start: c.items.indexWhere((d) => d.virtue != null && d.text.length < 200));
+    },
+    // the «Aa» sheet itself, open over the reader
+    'j_dhikr_style': () {
+      Settings.I..dhikrSize = 26..dhikrBold = false..dhikrLine = 2.0;
+      return AdhkarReader(chapter: chapters.firstWhere((c) => c.title == 'أذكار الصباح'));
     },
     'j_dhikr_day': () {
       Settings.I.adhkarDayLight = true;
@@ -109,7 +126,7 @@ void main() {
     'k_alerts': () => const AlertsSettings(),
     'l_calc': () => const CalcSettings(),
     'k2_notifytest': () => const NotifyPreviewScreen(),
-    'n_falaq_qcf': () => const SurahReader(n: 113),
+    'n_falaq_qcf': () => const MushafReader(page: 604),
     'm_p418': () => const MushafReader(page: 418),
     'm_p002': () => const MushafReader(page: 2),
     'm_p001': () => const MushafReader(page: 1),
@@ -121,7 +138,7 @@ void main() {
       Settings.I.mushafLight = true;
       return const MushafReader(page: 50);
     },
-    'n_araf': () => const SurahReader(n: 7),
+    'n_araf': () => const MushafReader(page: 151),
     'o_dua': () => AdhkarReader(chapter: chapters[2]),
     'q_khatma': () => const KhatmaScreen(),
     'r_saved': () => const SavedAyatScreen(),
@@ -184,6 +201,14 @@ void main() {
         }
         tester.takeException();
         await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_${sz.key}.png'));
+        if (s.key == 'j_dhikr_style') {
+          await tester.tap(find.text('Aa'));
+          for (var i = 0; i < 4; i++) {
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          tester.takeException();
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_open_${sz.key}.png'));
+        }
         // Settings: the new sections further down (adhan volume, reminders, quiet hours)
         if (sz.key == 'L' && s.key == 'k_alerts') {
           for (var k = 1; k <= 4; k++) {
