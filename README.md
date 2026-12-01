@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/day/0_sakina.jpg" alt="سكينة · Sakina: مجاني، من غير إعلانات، من غير تتبّع" width="100%"></p>
+<p align="center"><img src="docs/cover.jpg" alt="سكينة · Sakina: الصلاة والقرآن والأذكار، من غير دوشة. للموبايل والساعة" width="100%"></p>
 
 <div dir="rtl">
 
@@ -17,6 +17,7 @@
 <p align="center"><img src="docs/day/3_asr.jpg" alt="العصر: مصحف المدينة، صفحة ورا صفحة" width="100%"></p>
 <p align="center"><img src="docs/day/4_maghrib.jpg" alt="المغرب: الأذكار، وكل ذكر جنبه مصدره" width="100%"></p>
 <p align="center"><img src="docs/day/5_isha.jpg" alt="العشاء: آية بآية لحد ما تنام" width="100%"></p>
+<p align="center"><img src="docs/day/0_sakina.jpg" alt="مجاني. من غير إعلانات. من غير تتبّع." width="100%"></p>
 
 <sub>الشاشات اللي على الموبايل والساعة في الصور دي شاشات سكينة الحقيقية. الصور نفسها متعملة بالذكاء الاصطناعي (GPT Image) بألوان سكينة.</sub>
 
