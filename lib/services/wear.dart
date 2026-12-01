@@ -44,6 +44,10 @@ class Wear {
       'dst': s.dstShift,
       'offsets': s.offsets,
       'alerts': {for (final e in s.alerts.entries) e.key: e.value.mode},
+      // the adhan is silent until then (the phone shows a tone instead); the watch follows
+      'muteUntil': s.muteUntilTime?.millisecondsSinceEpoch ?? 0,
+      // pre-adhan, iqama and the day's reminders: the watch shows them itself, on time, even away from the phone
+      if (Notify.watchPlanned) 'items': Notify.watchItems,
       'vibrate': s.vibrate,
       'day': Settings.dayKey(),
       'prayed': s.prayedToday,

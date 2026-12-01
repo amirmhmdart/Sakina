@@ -205,8 +205,17 @@ class Notify {
       );
   static const _soft = AndroidNotificationDetails('reminders', 'التذكيرات', channelDescription: 'قبل الأذان، والإقامة، والأذكار', importance: Importance.defaultImportance, color: _candle);
 
-  static Future<void> _at(int id, DateTime when, String title, String body, AndroidNotificationDetails d, String payload, {bool alarm = false}) async {
+  /// The reminders Sakina's watch shows itself (with its own screens and pulses), next 4 days.
+  /// Filled by [_at] calls tagged `watch:`; sent in [Wear.state].
+  static final watchItems = <Map<String, dynamic>>[];
+  /// Whether [watchItems] was built in this run (an early sync before it must not wipe the watch's list).
+  static bool watchPlanned = false;
+
+  static Future<void> _at(int id, DateTime when, String title, String body, AndroidNotificationDetails d, String payload, {bool alarm = false, String? watch, String? big}) async {
     if (!when.isAfter(DateTime.now())) return;
+    if (watch != null && when.isBefore(DateTime.now().add(const Duration(days: 4)))) {
+      watchItems.add({'k': watch, 't': when.millisecondsSinceEpoch, 'title': title, 'body': body, if (big != null && big.length < 400) 'big': big, 'pl': payload});
+    }
     Future<void> go(AndroidScheduleMode mode) => plugin.zonedSchedule(
           id: id,
           scheduledDate: tz.TZDateTime.from(when, tz.local),
@@ -238,6 +247,7 @@ class Notify {
     } catch (_) {}
     final now = DateTime.now();
     _adhans = [];
+    watchItems.clear();
     final mute = s.muteUntilTime;
     var id = 100;
     // 10 days ahead, so the adhan keeps coming even if the app isn't opened for a while
@@ -260,12 +270,12 @@ class Notify {
           id++;
         }
         if (a.preMinutes > 0) {
-          await _at(id++, when.subtract(Duration(minutes: a.preMinutes)), '$name بعد ${a.preMinutes} ${minWord(a.preMinutes)}', 'الأذان ${fmtTime(when)}', await _preDetails(), 'pre:${p.name}');
+          await _at(id++, when.subtract(Duration(minutes: a.preMinutes)), '$name بعد ${a.preMinutes} ${minWord(a.preMinutes)}', 'الأذان ${fmtTime(when)}', await _preDetails(), 'pre:${p.name}', watch: 'pre');
         } else {
           id++;
         }
         if (a.iqama) {
-          await _at(id++, when.add(Duration(minutes: a.iqamaAfter)), 'إقامة صلاة $name', 'قوموا إلى الصلاة', _iqama, 'iqama:${p.name}', alarm: true);
+          await _at(id++, when.add(Duration(minutes: a.iqamaAfter)), 'إقامة صلاة $name', 'قوموا إلى الصلاة', _iqama, 'iqama:${p.name}', alarm: true, watch: 'iqama');
         } else {
           id++;
         }
@@ -277,7 +287,7 @@ class Notify {
     for (var d = 0; d < 4; d++) {
       final day = DateTime(now.year, now.month, now.day).add(Duration(days: d));
       final t = PrayerEngine.forDate(day).times;
-      if (s.sunriseAlert) await _at(eid, t[Prayer.sunrise]!, 'الشروق دلوقتي', 'خلص وقت الفجر', _soft, 'prayer:sunrise');
+      if (s.sunriseAlert) await _at(eid, t[Prayer.sunrise]!, 'الشروق دلوقتي', 'خلص وقت الفجر', _soft, 'prayer:sunrise', watch: 'sunrise');
       eid++;
       if (!s.endReminder) continue;
       final ends = {
@@ -289,7 +299,7 @@ class Notify {
       };
       for (final e in ends.entries) {
         final prayed = d == 0 && (s.prayedToday[e.key.name] ?? false);
-        if (!prayed) await _at(eid, e.value.subtract(const Duration(minutes: 15)), 'باقي ربع ساعة على خروج وقت ${prayerLabel(e.key, day)}', 'لو لسه ما صلّيتش، الحق صلّيها', _soft, 'prayer:${e.key.name}');
+        if (!prayed) await _at(eid, e.value.subtract(const Duration(minutes: 15)), 'باقي ربع ساعة على خروج وقت ${prayerLabel(e.key, day)}', 'لو لسه ما صلّيتش، الحق صلّيها', _soft, 'prayer:${e.key.name}', watch: 'end');
         eid++;
       }
     }
@@ -298,9 +308,10 @@ class Notify {
     var pid = 2000;
     try {
       for (final p in Planner.plan(now: now, wird: await _wird())) {
-        await _at(pid++, p.when, p.title, p.body, _ping(p), p.payload);
+        await _at(pid++, p.when, p.title, p.body, _ping(p), p.payload, watch: p.kind.name, big: p.big);
       }
     } catch (_) {}
+    watchPlanned = true;
     await AdhanNative.quiet();
     await Side.sync(); // the side cards follow today's times and what was already read
     await _nextPrayerSurfaces();

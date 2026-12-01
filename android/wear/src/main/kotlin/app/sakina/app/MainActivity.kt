@@ -93,11 +93,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         PhoneLink.hello(this)
         PhoneLink.refresh(this)
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         val cold = savedInstanceState == null
-        setContent { Rtl { Root(splash = cold) } }
+        // a reminder's «اقرأ» opens straight on its adhkar chapter
+        val chapter = intent.getIntExtra("chapter", -1).takeIf { it >= 0 }
+        setContent { Rtl { Root(splash = cold && chapter == null, chapter = chapter) } }
     }
 }
 
@@ -106,9 +108,9 @@ class MainActivity : ComponentActivity() {
 fun Rtl(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
 
 @Composable
-fun Root(splash: Boolean) {
+fun Root(splash: Boolean, chapter: Int? = null) {
     var showSplash by remember { mutableStateOf(splash) }
-    if (showSplash) Splash { showSplash = false } else App()
+    if (showSplash) Splash { showSplash = false } else App(chapter)
 }
 
 // ---------------------------------------------------------------- 0 · the logo, in one breath (~1 s)
@@ -154,10 +156,12 @@ fun Splash(done: () -> Unit) {
     }
 }
 
+private const val PAGES = 6
+
 @Composable
-fun App() {
-    var chapter by remember { mutableStateOf<Int?>(null) }
-    val pager = rememberPagerState { 5 }
+fun App(openChapter: Int? = null) {
+    var chapter by remember { mutableStateOf(openChapter) }
+    val pager = rememberPagerState { PAGES }
     // ticks every 20 s so the countdown and marks stay fresh
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(20_000); tick = System.currentTimeMillis() } }
@@ -178,7 +182,8 @@ fun App() {
                         1 -> Prayers(tick)
                         2 -> Tasbih(pager.currentPage == 2)
                         3 -> AdhkarList { chapter = it }
-                        else -> QiblaPage(pager.currentPage == 4)
+                        4 -> QiblaPage(pager.currentPage == 4)
+                        else -> AlertsPage()
                     }
                 }
             }
@@ -191,7 +196,7 @@ fun App() {
             }
             val dotsAlpha by animateFloatAsState(if (dotsOn) 1f else 0f, tween(400), label = "dots")
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp).alpha(dotsAlpha), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                for (i in 0 until 5) Box(Modifier.size(if (pager.currentPage == i) 7.dp else 5.dp).background(if (pager.currentPage == i) SK.pearl else SK.pearl.copy(alpha = 0.3f), CircleShape))
+                for (i in 0 until PAGES) Box(Modifier.size(if (pager.currentPage == i) 7.dp else 5.dp).background(if (pager.currentPage == i) SK.pearl else SK.pearl.copy(alpha = 0.3f), CircleShape))
             }
         }
     }
@@ -469,41 +474,5 @@ fun QiblaPage(active: Boolean) {
             )
             T("${qibla.roundToInt()}° · ${Store.distanceKm(ctx)} كم", 14.sp, color = SK.text2)
         }
-    }
-}
-
-// ---------------------------------------------------------------- the adhan, full screen on the wrist
-class AdhanActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val p = runCatching { P.valueOf(intent.getStringExtra("p") ?: "") }.getOrDefault(P.maghrib)
-        // like the phone: the adhan screen leaves by itself after 15 s (the notification stays), so the
-        // watch goes back to its face and its battery
-        window.decorView.postDelayed({ if (!isFinishing) finish() }, 15_000)
-        setContent { Rtl {
-            val ctx = LocalContext.current
-            val slot = Store.today(ctx).firstOrNull { it.p == p }
-            Sky(p, dim = 0.3f) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    T("حان الآن موعد", 15.sp, color = SK.candle)
-                    T("أذان ${slot?.label ?: p.ar}", 28.sp, weight = FontWeight.Light, lineHeight = 36.sp)
-                    if (slot != null) T("${clock(slot.at)} ${ampm(slot.at)}", 15.sp, color = SK.text2)
-                    Spacer(Modifier.height(10.dp))
-                    Pill("صلّيت", primary = true) {
-                        Store.mark(ctx, p, true)
-                        ctx.getSystemService(android.app.NotificationManager::class.java).cancel(AdhanAlarm.NOTE)
-                        PhoneLink.refresh(ctx)
-                        finish()
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Pill("إيقاف") {
-                        ctx.getSystemService(android.app.NotificationManager::class.java).cancel(AdhanAlarm.NOTE)
-                        PhoneLink.stopPhoneAdhan(ctx)
-                        finish()
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-            }
-        } }
     }
 }

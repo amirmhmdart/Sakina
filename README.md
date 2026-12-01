@@ -7,8 +7,13 @@
 **الصلاة والقرآن والأذكار، من غير دوشة.**
 أبلكيشن هادي لكل يوم على أندرويد، وعلى ساعتك كمان. مجاني، من غير إعلانات، ومن غير تتبّع.
 
-> **نسخة ⁦1.0.4⁩**: متاحة دلوقتي. قريبًا على Google Play. اللي مسطّب نسخة قديمة هيوصله التحديث جوه الأبلكيشن.
+> **نسخة ⁦1.0.5⁩**: متاحة دلوقتي. قريبًا على Google Play. اللي مسطّب نسخة قديمة هيوصله التحديث جوه الأبلكيشن.
 > [نزّل آخر نسخة من صفحة الـ Releases](https://github.com/amirmhmdart/Sakina/releases)
+
+## الجديد في 1.0.5
+
+- **الساعة بتنبّهك في وقتها**: الأذان على ساعتك في كل صلاة، حتى لو الموبايل بعيد. وكل تنبيه ليه شاشته ونبضته: «نبضة التكبير» للأذان، نقرتين قبله، و3 للإقامة، ولمسة للأذكار.
+- **قبل الأذان والإقامة والأذكار على الساعة** بشاشات سكينة نفسها، ومن صفحة «التنبيهات» على الساعة تختار النبضة والصوت وكل صلاة.
 
 ## الجديد في 1.0.4
 
@@ -88,7 +93,7 @@
 ```bash
 adb pair <IP>:<pairing-port> <code>
 adb connect <IP>:<port>
-adb install Sakina-1.0.3-watch.apk
+adb install Sakina-1.0.5-watch.apk
 ```
 
 <div dir="rtl">
@@ -108,6 +113,10 @@ adb install Sakina-1.0.3-watch.apk
 - **أسماء الأماكن**: [GeoNames](https://www.geonames.org) (CC BY 4.0)، والأسماء العربية متراجعة ومتصلّحة.
 - **خطوط الواجهة**: IBM Plex Sans Arabic وNoto Naskh Arabic (SIL Open Font License).
 
+## الترخيص
+
+كود سكينة مفتوح تحت رخصة [GPL-3.0](LICENSE): أي حد يقدر يستخدمه ويعدّل فيه، بشرط إن اللي يعمله يفضل مفتوح ومجاني بنفس الرخصة. نص القرآن والخطوط والأصوات ليهم تراخيصهم اللي فوق.
+
 ## المطوّر
 
 أمير محمد · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/) · amirmhmdart@gmail.com
@@ -119,7 +128,7 @@ adb install Sakina-1.0.3-watch.apk
 
 ## English
 
-**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 1.0.4.** Google Play is coming soon.
+**Sakina** is a calm Muslim companion for Android and Wear OS: prayer, Qur'an and adhkar without the noise. Free, no ads, no tracking. Built with Flutter (phone) and Jetpack Compose (watch). **Current version: 1.0.5.** Google Play is coming soon.
 
 ### Features
 
@@ -142,7 +151,7 @@ adb install Sakina-1.0.3-watch.apk
 ### Install
 
 - **Phone**: download `Sakina-…-phone.apk` from [Releases](https://github.com/amirmhmdart/Sakina/releases) and open it. Updates install over the previous version and keep your data.
-- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-1.0.3-watch.apk`.
+- **Watch** (install the phone app first): on the watch, open Settings › About watch › Software and tap *Software version* 5 times. In Developer options, turn on *ADB debugging* and *Wireless debugging*, then choose *Pair new device*. Then run `adb pair <IP>:<pairing-port> <code>`, `adb connect <IP>:<port>` and `adb install Sakina-1.0.5-watch.apk`.
 
 ### Build
 
@@ -175,5 +184,9 @@ No ads, no analytics, no trackers. Prayer times are computed on the device and y
 - **Prayer-time math**: `adhan` (phone) and `adhan2` (watch).
 - **Place names**: [GeoNames](https://www.geonames.org) (CC BY 4.0), Arabic names reviewed.
 - **UI fonts**: IBM Plex Sans Arabic, Noto Naskh Arabic (SIL Open Font License).
+
+### Licence
+
+Sakina's code is released under [GPL-3.0](LICENSE): use it and change it freely, as long as what you build stays open and under the same licence. The Qur'an text, fonts and recordings keep their own licences listed above.
 
 Developer: Amir Mohamed · [Instagram](https://www.instagram.com/amirmhmdart/) · [Facebook](https://www.facebook.com/AmirMohamedArtX/) · amirmhmdart@gmail.com

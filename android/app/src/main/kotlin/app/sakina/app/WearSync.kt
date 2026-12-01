@@ -30,7 +30,15 @@ object WearSync {
     fun adhanNow(ctx: Context, prayer: String) {
         try {
             Wearable.getCapabilityClient(ctx).getCapability("sakina_watch", CapabilityClient.FILTER_REACHABLE).addOnSuccessListener { info ->
-                for (n in info.nodes) Wearable.getMessageClient(ctx).sendMessage(n.id, ADHAN, prayer.toByteArray())
+                if (info.nodes.isNotEmpty()) {
+                    for (n in info.nodes) Wearable.getMessageClient(ctx).sendMessage(n.id, ADHAN, prayer.toByteArray())
+                } else {
+                    // watch builds up to 1.0.3 lost their capability tag: try every connected watch
+                    // (only Sakina, same id and key, can receive the message)
+                    Wearable.getNodeClient(ctx).connectedNodes.addOnSuccessListener { nodes ->
+                        for (n in nodes) Wearable.getMessageClient(ctx).sendMessage(n.id, ADHAN, prayer.toByteArray())
+                    }
+                }
             }
         } catch (_: Exception) {}
     }

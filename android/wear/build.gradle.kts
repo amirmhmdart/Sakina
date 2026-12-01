@@ -17,8 +17,8 @@ android {
         applicationId = "app.sakina.app"
         minSdk = 30 // Wear OS 3: Galaxy Watch4 and newer, Pixel Watch, every current Wear OS watch
         targetSdk = 35 // Google Play: Wear OS apps target Android 15 (API 35) from 31 Aug 2026
-        versionCode = 100020 // phone 1.0.3+20, offset so Play can hold both
-        versionName = "1.0.3"
+        versionCode = 100021 // watch 1.0.5, same number as the phone, offset so Play can hold both
+        versionName = "1.0.5"
     }
 
     lint {

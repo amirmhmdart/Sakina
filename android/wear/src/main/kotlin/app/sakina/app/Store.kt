@@ -20,6 +20,14 @@ enum class P(val ar: String) { fajr("الفجر"), dhuhr("الظهر"), asr("ا�
 
 data class Slot(val p: P, val at: Long, val label: String)
 
+/** A reminder the phone planned for the wrist: pre-adhan, iqama, adhkar, kahf, wird, sunrise… */
+data class Item(val k: String, val at: Long, val title: String, val body: String, val big: String?, val payload: String) {
+    /** The watch's own switch this reminder answers to. */
+    val group: String get() = when (k) { "pre" -> "pre"; "iqama" -> "iqama"; "morning", "evening" -> "adhkar"; else -> "more" }
+    /** The prayer it belongs to ("pre:maghrib" → maghrib), if any. */
+    val prayer: P? get() = runCatching { P.valueOf(payload.substringAfter(':')) }.getOrNull()
+}
+
 /**
  * Everything the watch knows. Settings come from the phone (Data Layer); times are computed here,
  * on the watch, with the same parameters as the phone: Egyptian method tuned to AlMosaly
@@ -33,9 +41,11 @@ object Store {
     fun hasPhoneState(ctx: Context) = state(ctx).has("lat")
 
     fun saveState(ctx: Context, json: String) {
-        sp(ctx).edit().putString("state", json).apply()
-        // the phone's marks for today join the watch's own
         val s = try { JSONObject(json) } catch (_: Exception) { return }
+        // a phone that hasn't planned its reminders yet in this run sends no list: keep the last one
+        if (!s.has("items")) state(ctx).optJSONArray("items")?.let { s.put("items", it) }
+        sp(ctx).edit().putString("state", s.toString()).apply()
+        // the phone's marks for today join the watch's own
         if (s.optString("day") == today()) {
             val pr = s.optJSONObject("prayed") ?: return
             for (p in P.entries) if (pr.optBoolean(p.name)) mark(ctx, p, true, fromPhone = true)
@@ -135,7 +145,29 @@ object Store {
     /** The phone's sky family (0 dawn, 1 day, 2 sunset, 3 night), or -1 to follow the time. */
     fun family(ctx: Context): Int = state(ctx).optInt("family", -1)
 
-    fun adhanOn(ctx: Context, p: P): Boolean = (state(ctx).optJSONObject("alerts")?.optInt(p.name, 3) ?: 3) >= 2
+    /** The phone's mode for this prayer: 0 silent, 1 tone, 2 short adhan, 3 full adhan. */
+    fun mode(ctx: Context, p: P): Int = state(ctx).optJSONObject("alerts")?.optInt(p.name, 3) ?: 3
+
+    /** Whether the wrist alerts at this prayer: the phone alerts at all, and the watch didn't switch it off. */
+    fun adhanOn(ctx: Context, p: P): Boolean = mode(ctx, p) >= 1 && on(ctx, "p_${p.name}")
+
+    /** The phone's «mute the adhan until…» (0 = not muted). */
+    fun mutedAt(ctx: Context, at: Long): Boolean = at < state(ctx).optLong("muteUntil", 0)
+
+    fun items(ctx: Context): List<Item> {
+        val a = state(ctx).optJSONArray("items") ?: return emptyList()
+        return List(a.length()) { i -> a.getJSONObject(i).let { Item(it.optString("k"), it.optLong("t"), it.optString("title"), it.optString("body"), it.optString("big").ifEmpty { null }, it.optString("pl")) } }
+            .sortedBy { it.at }
+    }
+
+    // ---- the watch's own alert settings (page «التنبيهات») ----
+    /** Switches: s_screen (the adhan lights the screen), s_sound (a takbir from the watch), p_<prayer>, pre, iqama, adhkar, more. */
+    fun on(ctx: Context, key: String): Boolean = sp(ctx).getBoolean("on_$key", key != "s_sound")
+    fun set(ctx: Context, key: String, v: Boolean) = sp(ctx).edit().putBoolean("on_$key", v).apply()
+
+    /** The adhan's pulse: 0 «نبضة التكبير», 1 calm, 2 strong. */
+    fun pulse(ctx: Context): Int = sp(ctx).getInt("pulse", 0)
+    fun setPulse(ctx: Context, v: Int) = sp(ctx).edit().putInt("pulse", v).apply()
 
     fun qibla(ctx: Context): Double {
         val s = state(ctx)

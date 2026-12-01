@@ -19,6 +19,9 @@
         <uses-library android:name="com.google.android.wearable" android:required="false" />
         <!-- works with the phone app (it brings location and settings); not a standalone app -->
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+        <!-- Sakina on the watch shows its own adhan and reminders (own screens, own pulses, on time even away
+             from the phone): the phone app's notifications are not copied over as well -->
+        <meta-data android:name="com.google.android.wearable.notificationBridgeMode" android:value="NO_BRIDGING" />
 
         <activity android:name=".MainActivity" android:exported="true" android:taskAffinity="">
             <intent-filter>
@@ -47,6 +50,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+        <activity android:name=".ReminderActivity" android:exported="false" android:taskAffinity="app.sakina.remind" android:excludeFromRecents="true" />
         <receiver android:name=".PrayedReceiver" android:exported="false" />
 
         <service android:name=".NextPrayerTile" android:exported="true" android:label="@string/tile_label"

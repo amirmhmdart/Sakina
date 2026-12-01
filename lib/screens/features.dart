@@ -720,7 +720,7 @@ class _ZakatScreenState extends State<ZakatScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
           child: Text(
-            updated == null ? 'بنجيب السعر العالمي بعملة بلدك…' : 'السعر العالمي بعملة بلدك، آخر تحديث $updated. تقدر تعدّله بسعر الصاغة عندك',
+            updated == null ? 'بنجيب السعر العالمي بعملة بلدك…' : 'السعر العالمي بعملة بلدك، آخر تحديث $updated. تقدر تعدّله بسعر الصاغة عندك.\nسعر الذهب: gold-api.com · Rates By Exchange Rate API (exchangerate-api.com)',
             style: SK.t(11.5, c: SK.text3, h: 1.5),
           ),
         ),

@@ -11,7 +11,7 @@ import '../widgets/ico.dart';
 import 'features.dart';
 import 'more.dart';
 
-const appVersion = '1.0.4';
+const appVersion = '1.0.5';
 
 /// The developer's own links (the owner asked for these to be in the app).
 class Dev {
@@ -175,8 +175,10 @@ class AboutScreen extends StatelessWidget {
           row('quran', 'نص القرآن وخطّه', 'مجمع الملك فهد لطباعة المصحف الشريف', () => openLink(context, Uri.parse('https://qurancomplex.gov.sa'))),
           row('headphones', 'التلاوات', 'mp3quran.net · everyayah.com', () => openLink(context, Uri.parse('https://mp3quran.net'))),
           row('shield', 'الأذكار', 'حصن المسلم · hisnmuslim.com', () => openLink(context, Uri.parse('https://www.hisnmuslim.com'))),
+          row('translate', 'الترجمة الإنجليزية', 'Sahih International · alquran.cloud', () => openLink(context, Uri.parse('https://alquran.cloud'))),
           row('book', 'التفسير ومعاني الكلمات وأسباب النزول', 'الموسوعة القرآنية · quranpedia.net', () => openLink(context, Uri.parse('https://quranpedia.net'))),
           row('sound', 'أصوات الأذان', 'praytimes.org · aladhan.com · prayertime.live', () => openLink(context, Uri.parse('https://aladhan.com'))),
+          row('calc', 'أسعار الذهب والعملات', 'gold-api.com · Rates By Exchange Rate API', () => openLink(context, Uri.parse('https://www.exchangerate-api.com'))),
           row('pin', 'أسماء الأماكن', 'GeoNames · geonames.org (CC BY 4.0)', () => openLink(context, Uri.parse('https://www.geonames.org'))),
           row('info', 'سياسة الخصوصية', 'إيه اللي بنحفظه، وفين', () => _privacy(context)),
         ]),
