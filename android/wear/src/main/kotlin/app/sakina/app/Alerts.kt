@@ -199,7 +199,7 @@ private fun iconOf(k: String) = when (k) {
 fun ReminderScreen(i: Item, close: () -> Unit) {
     val ctx = LocalContext.current
     val dismiss = {
-        ctx.getSystemService(NotificationManager::class.java).cancel(AdhanAlarm.NOTE_SOFT)
+        ctx.getSystemService(NotificationManager::class.java).let { nm -> for (id in listOf(AdhanAlarm.NOTE_SOFT, 79, 80)) nm.cancel(id) }
         close()
     }
     when (i.k) {
