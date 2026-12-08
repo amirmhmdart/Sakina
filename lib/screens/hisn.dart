@@ -3,26 +3,54 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/adhkar.dart';
 import '../data/settings.dart';
+import '../data/supplication_audio.dart';
+import '../services/float.dart';
 import '../services/audio.dart';
 import '../services/notify.dart';
+import '../services/wear.dart';
 import '../theme.dart';
 import '../widgets/backdrop.dart';
 import '../widgets/ico.dart';
 import '../widgets/living_bg.dart';
 import 'home.dart';
+import 'local_voice_list.dart';
+import 'features.dart' show DuaScreen;
+import 'settings_screen.dart';
 
 /// The owner's own adhkar («أذكاري»), as Dhikr items. They carry no hadith source: they're personal.
 List<Dhikr> myAdhkar() => [for (final m in Settings.I.myAdhkar) Dhikr(m['t'] as String, (m['n'] as int?) ?? 1, 'من أذكاري')];
 
-void openChapter(BuildContext context, Chapter c) {
+// Chapters keep their bookmarks; searches and favourites open the selected supplication.
+String _duaKey(Chapter chapter, int index) {
+  final dua = chapter.items[index];
+  return '${dua.source}\n${dua.text}';
+}
+
+String _searchText(String text) => text
+    .replaceAll(RegExp(r'[ـً-ٰٟۖ-ۭ]'), '')
+    .replaceAll(RegExp('[أإآٱ]'), 'ا')
+    .replaceAll('ى', 'ي')
+    .replaceAll('ة', 'ه')
+    .trim();
+
+const _situations = {
+  'الهم والحزن': 'قلق خوف دين قضاء الدين ضيق',
+  'للمريض': 'مرض عياده شفاء الم',
+  'المصيبة والعزاء': 'وفاه فقد تعزيه',
+  'الرجوع من السفر': 'عوده رجوع سفر',
+  'زيارة المقابر': 'مقابر قبر دفن',
+};
+
+Future<void> openChapter(BuildContext context, Chapter c, {int start = 0, bool resume = true}) async {
   // «أذكاري» can follow the morning and evening adhkar
   final daily = c.title == 'أذكار الصباح' || c.title == 'أذكار المساء';
   final mine = myAdhkar();
   final chapter = daily && Settings.I.myAdhkarInDaily && mine.isNotEmpty ? Chapter(c.title, c.icon, c.group, [...c.items, ...mine], audio: c.audio) : c;
-  Navigator.push(context, MaterialPageRoute(builder: (_) => AdhkarReader(chapter: chapter)));
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => AdhkarReader(chapter: chapter, start: start, resume: resume)));
 }
 
 class HisnTab extends StatefulWidget {
@@ -39,12 +67,26 @@ class _HisnTabState extends State<HisnTab> {
   @override
   Widget build(BuildContext context) {
     final s = Settings.I;
-    var list = chapters.where((c) => cats[cat] == 'المفضلة' ? s.favourites.contains(c.title) : c.group == cats[cat]).toList();
-    if (q.isNotEmpty) list = chapters.where((c) => c.title.contains(q) || c.items.any((d) => d.text.contains(q))).toList();
+    final searching = q.isNotEmpty;
+    final favorites = cats[cat] == 'المفضلة';
+    final terms = _searchText(q).split(RegExp(r'\s+')).where((term) => term.isNotEmpty).toList();
+    final results = [
+      if (searching || favorites)
+        for (final chapter in chapters)
+          for (var i = 0; i < chapter.items.length; i++)
+            if (searching
+                ? terms.isNotEmpty && terms.every((term) => _searchText('${chapter.title} ${_situations[chapter.title] ?? ''} ${chapter.items[i].text}').contains(term))
+                : s.favouriteDuas.contains(_duaKey(chapter, i)))
+              (chapter, i),
+    ];
+    final list = searching ? <Chapter>[] : chapters.where((c) => favorites ? s.favourites.contains(c.title) : c.group == cats[cat]).toList();
     return TabPage(
       image: 'assets/bg/adhkar.jpg',
       sheet: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [Text('الأذكار', style: SK.t(26, w: FontWeight.w300)), const Spacer(), Text('حصن المسلم · كل ذكر بمصدره', style: SK.t(11.5, c: SK.text3))]),
+        Row(children: [
+          Expanded(child: Text('الأذكار', style: SK.t(26, w: FontWeight.w300))),
+          IconButton(tooltip: 'إعدادات الأذكار', icon: const Ico('gear'), onPressed: () => openSettingsPage(context, const CustomizeSettings(section: CustomizeSection.adhkar))),
+        ]),
         const SizedBox(height: 12),
         Row(children: [
           Expanded(child: _daily(chapters[0])),
@@ -61,6 +103,21 @@ class _HisnTabState extends State<HisnTab> {
             Expanded(child: TextField(onChanged: (v) => setState(() => q = v.trim()), style: SK.t(15), decoration: InputDecoration(border: InputBorder.none, hintText: 'دوّر: نوم، سفر، كرب…', hintStyle: SK.t(15, c: SK.text3)))),
           ]),
         ),
+        if (!searching) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: GlassButton('المفضّلة', onTap: () => setState(() => cat = cats.length - 1))),
+            const SizedBox(width: 6),
+            Expanded(child: GlassButton('الدعاء', onTap: () => openSettingsPage(context, const DuaScreen()))),
+            const SizedBox(width: 6),
+            Expanded(child: GlassButton('التسبيح', onTap: () => openSettingsPage(context, const TasbihScreen()))),
+          ]),
+        ],
+        if (cat == 0 && q.isEmpty) ...[
+          const SizedBox(height: 12),
+          _daily(ruqyahChapter),
+          const SizedBox(height: 12),
+        ],
         const SizedBox(height: 10),
         SizedBox(
           height: 38,
@@ -74,6 +131,8 @@ class _HisnTabState extends State<HisnTab> {
                   showCheckmark: false,
                   selectedColor: kGlassOn,
                   backgroundColor: Colors.white.withValues(alpha: 0.06),
+                  color: WidgetStateProperty.resolveWith((states) =>
+                      Colors.white.withValues(alpha: states.contains(WidgetState.selected) ? 0.17 : 0.06)),
                   side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
                   shape: const StadiumBorder(),
                   onSelected: (_) => setState(() => cat = i),
@@ -82,11 +141,21 @@ class _HisnTabState extends State<HisnTab> {
           ]),
         ),
         const SizedBox(height: 10),
+        for (final (chapter, index) in results)
+          ListTile(
+            title: Text(chapter.items[index].text, maxLines: 2, overflow: TextOverflow.ellipsis, style: SK.t(14)),
+            subtitle: Text('${chapter.title} · ${chapter.items[index].source}', style: SK.t(12, c: SK.text3)),
+            onTap: () async {
+              await openChapter(context, chapter, start: index, resume: false);
+              if (mounted) setState(() {});
+            },
+          ),
+        if (results.isEmpty || list.isNotEmpty)
         Glass(
           radius: 24,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: list.isEmpty
-              ? Padding(padding: const EdgeInsets.all(20), child: Text('اضغط على النجمة جنب أي باب عشان يظهر هنا', style: SK.t(13, c: SK.text3), textAlign: TextAlign.center))
+              ? Padding(padding: const EdgeInsets.all(20), child: Text(searching ? 'مفيش نتيجة بالكلمات دي' : 'اضغط النجمة جنب الدعاء أو الباب عشان يظهر هنا', style: SK.t(13, c: SK.text3), textAlign: TextAlign.center))
               : Column(children: [
                   for (var i = 0; i < list.length; i++)
                     Container(
@@ -140,8 +209,9 @@ class _HisnTabState extends State<HisnTab> {
 
 /// One dhikr at a time with a tap counter; tapping anywhere on the card counts, and it moves on by itself.
 class AdhkarReader extends StatefulWidget {
-  const AdhkarReader({super.key, required this.chapter, this.start = 0});
+  const AdhkarReader({super.key, required this.chapter, this.start = 0, this.resume = true});
   final Chapter chapter;
+  final bool resume;
   final int start; // the dhikr it opens on
   @override
   State<AdhkarReader> createState() => _AdhkarReaderState();
@@ -151,15 +221,44 @@ class _AdhkarReaderState extends State<AdhkarReader> {
   late int i = widget.start;
   late List<int> counts = List.filled(widget.chapter.items.length, 0);
   int taps = 0;
+  int _target(int index) {
+    final dhikr = widget.chapter.items[index];
+    return identical(dhikr, salawatDhikr) && Settings.I.salawatTenTarget ? 10 : dhikr.count;
+  }
+
+  String get _progressKey => 'adhkar.progress.${widget.chapter.title}';
+  String get _today => DateTime.now().toLocal().toIso8601String().substring(0, 10);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.start != 0 || !widget.resume) return;
+    SharedPreferences.getInstance().then((prefs) {
+      final data = prefs.getStringList(_progressKey);
+      if (!mounted || taps > 0 || data == null || data.length < 3 || data.first != _today) return;
+      final index = int.tryParse(data[1]);
+      if (index == null || index < 0 || index >= counts.length) return;
+      setState(() {
+        i = index;
+        counts[i] = (int.tryParse(data[2]) ?? 0).clamp(0, (_target(i) - 1).clamp(0, 9999));
+      });
+    });
+  }
+
+  void _savePlace(int index, int count) {
+    final day = _today;
+    SharedPreferences.getInstance().then((prefs) => prefs.setStringList(_progressKey, [day, '$index', '$count']));
+  }
 
   void tap() {
-    final d = widget.chapter.items[i];
-    if (counts[i] >= d.count) return;
+    final target = _target(i);
+    if (counts[i] >= target) return;
     setState(() {
       counts[i]++;
       taps++;
     });
-    if (counts[i] >= d.count) {
+    if (counts[i] >= target) {
+      _savePlace(i < widget.chapter.items.length - 1 ? i + 1 : 0, 0);
       HapticFeedback.mediumImpact();
       // finishing the morning / evening adhkar silences today's reminder for them
       if (i == widget.chapter.items.length - 1) {
@@ -175,6 +274,7 @@ class _AdhkarReaderState extends State<AdhkarReader> {
         });
       }
     } else {
+      _savePlace(i, counts[i]);
       HapticFeedback.selectionClick();
     }
   }
@@ -216,7 +316,8 @@ class _AdhkarReaderState extends State<AdhkarReader> {
     final top = MediaQuery.paddingOf(context).top;
     final s = Settings.I;
     final d = widget.chapter.items[i];
-    final done = counts[i] >= d.count;
+    final target = _target(i);
+    final done = counts[i] >= target;
     final allDone = i == widget.chapter.items.length - 1 && done;
     // «التخصيص»: the morning adhkar on paper, the evening ones on a deeper night (flat colours, no blur)
     final day = widget.chapter.title == 'أذكار الصباح' && s.adhkarDayLight;
@@ -306,7 +407,8 @@ class _AdhkarReaderState extends State<AdhkarReader> {
                           Text(
                             d.text,
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontFamily: SK.dhikr, fontFamilyFallback: const [SK.naskh], fontSize: s.dhikrSize * (d.text.length > 220 ? 0.92 : 1), fontWeight: s.dhikrBold ? FontWeight.w700 : FontWeight.w400, height: s.dhikrLine, color: ink),
+                            // Qur'an in the Uthmani script (the ruqyah) needs marks UthmanTN lacks, so it's set whole in Naskh rather than mixing two fonts
+                            style: TextStyle(fontFamily: d.text.contains('\u0671') ? SK.naskh : SK.dhikr, fontFamilyFallback: const [SK.naskh], fontSize: s.dhikrSize * (d.text.length > 220 ? 0.92 : 1), fontWeight: s.dhikrBold ? FontWeight.w700 : FontWeight.w400, height: s.dhikrLine, color: ink),
                           ),
                           // its virtue: a block of its own in candle gold, so nobody misses it
                           if (virtue != null) ...[
@@ -334,18 +436,18 @@ class _AdhkarReaderState extends State<AdhkarReader> {
                                   : LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), child: Text(d.source, style: SK.t(11.5, c: SK.lilacSoft))),
                             ),
                             const SizedBox(width: 8),
-                            Text('× ${d.count}', style: SK.t(12, c: sub)),
+                            Text('× $target', style: SK.t(12, c: sub)),
                             const Spacer(),
                             IconButton(
                               visualDensity: VisualDensity.compact,
-                              tooltip: 'المفضلة',
+                              tooltip: 'حفظ الدعاء في المفضلة',
                               onPressed: () {
-                                final t = widget.chapter.title;
-                                s.favourites.contains(t) ? s.favourites.remove(t) : s.favourites.add(t);
+                                final key = _duaKey(widget.chapter, i);
+                                if (!s.favouriteDuas.remove(key)) s.favouriteDuas.add(key);
                                 s.save();
                                 setState(() {});
                               },
-                              icon: Ico('star', size: 18, color: s.favourites.contains(widget.chapter.title) ? SK.candle : sub2, fill: s.favourites.contains(widget.chapter.title) ? 'x' : 'none'),
+                              icon: Ico('star', size: 18, color: s.favouriteDuas.contains(_duaKey(widget.chapter, i)) ? SK.candle : sub2, fill: s.favouriteDuas.contains(_duaKey(widget.chapter, i)) ? 'x' : 'none'),
                             ),
                           ]),
                         ]),
@@ -394,7 +496,7 @@ class _AdhkarReaderState extends State<AdhkarReader> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SizedBox(height: 16, child: Center(child: taps == 0 ? Text('دوس في أي حتة عشان تعدّ، واسحب يمين وشمال تنقل', style: SK.t(11.5, c: sub)) : null)),
+                SizedBox(height: 16, child: Center(child: taps == 0 ? Text('المس أي مكان عشان تعدّ، واسحب يمين وشمال تنقل', style: SK.t(11.5, c: sub)) : null)),
                 const SizedBox(height: 10),
                 // the thumb zone: the counter and its two keys, all within reach of one hand
                 Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -407,7 +509,7 @@ class _AdhkarReaderState extends State<AdhkarReader> {
                           width: 140,
                           height: 140,
                           child: Stack(alignment: Alignment.center, children: [
-                            SizedBox(width: 140, height: 140, child: CircularProgressIndicator(value: counts[i] / d.count, strokeWidth: 5, color: gold, backgroundColor: ring, strokeCap: StrokeCap.round)),
+                            SizedBox(width: 140, height: 140, child: CircularProgressIndicator(value: counts[i] / target, strokeWidth: 5, color: gold, backgroundColor: ring, strokeCap: StrokeCap.round)),
                             day
                                 ? Container(width: 127, height: 127, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.72), border: Border.all(color: _Day.line)))
                                 : Glass(radius: 999, child: SizedBox(width: 127, height: 127)),
@@ -420,7 +522,7 @@ class _AdhkarReaderState extends State<AdhkarReader> {
                                 builder: (_, v, c) => Transform.scale(scale: v, child: c),
                                 child: Text('${counts[i]}', style: SK.t(46, w: FontWeight.w200, c: ink).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
                               ),
-                              Text(allDone ? 'تقبّل الله' : (done ? 'جاي اللي بعده' : 'من ${d.count}'), style: SK.t(12, c: allDone ? gold : sub)),
+                              Text(allDone ? 'تقبّل الله' : (done ? 'جاي اللي بعده' : 'من $target'), style: SK.t(12, c: allDone ? gold : sub)),
                             ]),
                           ]),
                         ),
@@ -446,6 +548,36 @@ class _AdhkarReaderState extends State<AdhkarReader> {
           child: Row(children: [
             HeaderChip(onTap: () => Navigator.pop(context), child: const Ico('back', size: 18)),
             const Spacer(),
+            if (widget.chapter.title == ruqyahChapter.title)
+              HeaderChip(
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => Sheet(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+                    child: Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('مشغّل الرقية الشرعية', style: SK.t(19)),
+                            const SizedBox(height: 8),
+                            Text('اختار قارئ للاستماع عبر الإنترنت، أو شغّل تسجيل من جهازك.',
+                              style: SK.t(13, c: SK.text2)),
+                            LocalVoiceList(
+                              voices: Settings.I.ruqyahVoices,
+                              ready: ruqyahRecordings,
+                              onChange: Settings.I.save,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                child: Text('مشغّل الرقية', style: SK.t(13)),
+              ),
             if (widget.chapter.audio)
               ValueListenableBuilder<String?>(
                 valueListenable: Listen.now,
@@ -497,8 +629,127 @@ class TasbihScreen extends StatefulWidget {
 }
 
 class _TasbihScreenState extends State<TasbihScreen> {
-  static const presets = ['سُبْحَانَ اللهِ', 'الْحَمْدُ لِلَّهِ', 'اللهُ أَكْبَرُ', 'لَا إِلَهَ إِلَّا اللهُ', 'أَسْتَغْفِرُ اللهَ', 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ'];
+  Future<void> _float() async {
+    final on = !Settings.I.floatOn;
+    final asked = on && !await Float.canDraw();
+    final shown = await Float.set(on);
+    if (!mounted) return;
+    setState(() {});
+    if (asked || (on && !shown)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 5),
+        backgroundColor: SK.plum,
+        content: Text('فعّل «الظهور فوق التطبيقات» لسكينة، وارجع دوس تاني', style: SK.t(13)),
+      ));
+    } else if (shown) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 5),
+        backgroundColor: SK.plum,
+        content: Text('دوس على الدايرة تسبّح، ودوسة طويلة للذكر والهدف، واسحبها لتحت على ✕ تقفلها', style: SK.t(13)),
+      ));
+    }
+  }
+
+  static const fixed = ['سُبْحَانَ اللهِ', 'الْحَمْدُ لِلَّهِ', 'اللهُ أَكْبَرُ', 'لَا إِلَهَ إِلَّا اللهُ', 'أَسْتَغْفِرُ اللهَ', 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ'];
   int p = 0, n = 0, target = 33;
+  static const rounds = [33, 100, 1000];
+
+  /// The six, then the phrases you wrote yourself («ذكر من عندك»).
+  List<String> get presets => [...fixed, for (final m in Settings.I.tasbihMine) m['t'] as String];
+
+  /// «ذكر من عندك»: write any dhikr, pick its round, and count it like the others (kept for next time).
+  Future<void> _addMine() async {
+    final text = TextEditingController();
+    var round = 33;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: Sheet(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('ذكر من عندك', style: SK.t(18, w: FontWeight.w300)),
+              const SizedBox(height: 10),
+              Glass(
+                radius: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: TextField(
+                  controller: text,
+                  autofocus: true,
+                  maxLines: 3,
+                  minLines: 1,
+                  style: TextStyle(fontFamily: SK.dhikr, fontSize: 18, color: SK.pearl),
+                  decoration: InputDecoration(border: InputBorder.none, hintText: 'مثلًا: سبحان الله وبحمده', hintStyle: SK.t(14, c: SK.text3)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text('الدورة كام؟', style: SK.t(12, c: SK.text3)),
+              const SizedBox(height: 6),
+              Row(children: [
+                for (final r in [33, 100, 1000])
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ChoiceChip(
+                        label: SizedBox(width: double.infinity, child: Text('$r', textAlign: TextAlign.center, style: SK.t(14, c: round == r ? SK.ink : SK.pearl))),
+                        selected: round == r,
+                        showCheckmark: false,
+                        selectedColor: kGlassOn,
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
+                        shape: const StadiumBorder(),
+                        onSelected: (_) => set(() => round = r),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 14),
+              PearlButton('ابدأ العدّ', onTap: () => Navigator.pop(ctx, true)),
+            ]),
+          ),
+        ),
+      ),
+    );
+    final t = text.text.trim();
+    if (ok != true || t.isEmpty || !mounted) return;
+    Settings.I.tasbihMine.add({'t': t, 'n': round});
+    Settings.I.save();
+    Wear.sync(); // the watch's tasbih gets it too
+    setState(() {
+      p = presets.length - 1;
+      n = 0;
+      target = round;
+    });
+  }
+
+  /// A long press on one of your own phrases takes it off the list.
+  Future<void> _removeMine(int i) async {
+    final mine = i - fixed.length;
+    if (mine < 0) return;
+    HapticFeedback.mediumImpact();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: SK.plum,
+        title: Text('تشيل الذكر ده؟', style: SK.t(17)),
+        content: Text(presets[i], style: TextStyle(fontFamily: SK.dhikr, fontSize: 17, color: SK.pearl)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('لأ', style: SK.t(14, c: SK.text2))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('شيله', style: SK.t(14, c: SK.candle))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    Settings.I.tasbihMine.removeAt(mine);
+    Settings.I.save();
+    Wear.sync();
+    setState(() {
+      if (p >= presets.length || p == i) p = 0;
+      n = 0;
+    });
+  }
 
   void tap() {
     setState(() => n++);
@@ -529,10 +780,24 @@ class _TasbihScreenState extends State<TasbihScreen> {
                 SizedBox(
                   height: 40,
                   child: ListView(scrollDirection: Axis.horizontal, children: [
+                    // first, so it's seen without scrolling
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: ActionChip(
+                        avatar: const Ico('plus', size: 15, color: SK.candle),
+                        label: Text('ذكر من عندك', style: SK.t(14, c: SK.candle)),
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
+                        side: BorderSide(color: SK.candle.withValues(alpha: 0.4)),
+                        shape: const StadiumBorder(),
+                        onPressed: _addMine,
+                      ),
+                    ),
                     for (var i = 0; i < presets.length; i++)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: ChoiceChip(
+                        child: GestureDetector(
+                          onLongPress: i >= fixed.length ? () => _removeMine(i) : null,
+                          child: ChoiceChip(
                           label: Text(presets[i], style: TextStyle(fontFamily: SK.dhikr, fontSize: 15, color: p == i ? SK.ink : SK.pearl)),
                           selected: p == i,
                           showCheckmark: false,
@@ -542,7 +807,9 @@ class _TasbihScreenState extends State<TasbihScreen> {
                           onSelected: (_) => setState(() {
                             p = i;
                             n = 0;
+                            if (i >= fixed.length) target = (Settings.I.tasbihMine[i - fixed.length]['n'] as int?) ?? 33;
                           }),
+                        ),
                         ),
                       ),
                   ]),
@@ -559,7 +826,10 @@ class _TasbihScreenState extends State<TasbihScreen> {
                           SizedBox(width: 240, height: 240, child: CircularProgressIndicator(value: inRound / target, strokeWidth: 5, color: SK.candle, backgroundColor: Colors.white12, strokeCap: StrokeCap.round)),
                           Glass(radius: 999, child: SizedBox(width: 224, height: 224)),
                           Column(mainAxisSize: MainAxisSize.min, children: [
-                            Text(presets[p], style: TextStyle(fontFamily: SK.dhikr, fontSize: 19, color: SK.text2)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 24),
+                              child: Text(presets[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: SK.dhikr, fontSize: presets[p].length > 24 ? 16 : 19, color: SK.text2)),
+                            ),
                             TweenAnimationBuilder<double>(
                               key: ValueKey(n),
                               tween: Tween(begin: 0.86, end: 1),
@@ -575,13 +845,16 @@ class _TasbihScreenState extends State<TasbihScreen> {
                     ),
                   ),
                 ),
-                Text('اضغط في أي حتة', style: SK.t(12, c: SK.text3)),
+                Text('المس أي مكان', style: SK.t(12, c: SK.text3)),
                 const SizedBox(height: 10),
                 Row(children: [
                   Expanded(child: GlassButton('صفّر', onTap: () => setState(() => n = 0), height: 46)),
                   const SizedBox(width: 10),
-                  Expanded(child: GlassButton(target == 33 ? 'الهدف 33' : 'الهدف 100', onTap: () => setState(() => target = target == 33 ? 100 : 33), height: 46)),
+                  Expanded(child: GlassButton('الهدف $target', onTap: () => setState(() => target = rounds[(rounds.indexOf(target) + 1) % rounds.length]), height: 46)),
                 ]),
+                const SizedBox(height: 10),
+                // «السبحة العائمة»: the moon over any app
+                GlassButton(Settings.I.floatOn ? 'اقفل السبحة العائمة' : 'سبّح فوق أي تطبيق', onTap: _float, height: 46),
               ]),
             ),
           ),

@@ -45,7 +45,9 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
   static bool _greeted = false;
 
   void _retint() {
-    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -56,18 +58,20 @@ class _HomeShellState extends State<HomeShell> with TickerProviderStateMixin {
     Sky.scene.value = SkyScene.current();
     Sky.scene.addListener(_retint); // the tab bar takes the new sky's colour
     // once per launch: what's new after an update, or a newer version on GitHub
-    if (!_greeted) {
-      _greeted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          Future.delayed(const Duration(milliseconds: 900), () {
-            if (!mounted) return;
-            // first time (or first time after this update): the tour covers what's new
-            Settings.I.tourSeen ? greetUpdates(context) : TourScreen.showOnce(context);
-          });
-        }
-      });
+    if (!_greeted) _showWelcomeWhenHome();
+  }
+
+  Future<void> _showWelcomeWhenHome() async {
+    // A launch from a prayer notification can push an action page over Home.
+    // Let that page finish before showing the release cards.
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    while (mounted && !_greeted && ModalRoute.of(context)?.isCurrent == false) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
     }
+    if (!mounted || _greeted) return;
+    _greeted = true;
+    final openedShortcut = await greetUpdates(context, go);
+    if (mounted && !openedShortcut && !Settings.I.tourSeen) await TourScreen.showOnce(context);
   }
 
   void _moveCam() => Sky.camera.value = _camFrom + (_camTo - _camFrom) * Curves.easeInOutCubic.transform(_cam.value);

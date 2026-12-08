@@ -48,8 +48,8 @@ object HomeArt {
     const val CANDLE = 0xFFFFC48A.toInt()
     const val NIGHT = 0xFF120A1C.toInt()
     const val INK = 0xFF1A0F2A.toInt()
-    val T2 = a(PEARL, 0.74f)
-    val T3 = a(PEARL, 0.60f)
+    val T2 = a(PEARL, 0.86f) // readable over any wallpaper (was 0.74)
+    val T3 = a(PEARL, 0.72f) // (was 0.60)
     val SEP = Color.argb(20, 255, 255, 255)
 
     fun a(c: Int, alpha: Float): Int = Color.argb((alpha.coerceIn(0f, 1f) * 255).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))
@@ -114,7 +114,7 @@ object HomeArt {
 
     fun dayKey(t: Long): String {
         val c = Calendar.getInstance().apply { timeInMillis = t }
-        return "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+        return "%04d-%02d-%02d".format(java.util.Locale.US, c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
     }
     fun minutesOf(t: Long): Float {
         val c = Calendar.getInstance().apply { timeInMillis = t }
@@ -124,7 +124,7 @@ object HomeArt {
     fun clock(t: Long): String {
         val c = Calendar.getInstance().apply { timeInMillis = t }
         val h = c.get(Calendar.HOUR_OF_DAY) % 12
-        return "${if (h == 0) 12 else h}:%02d".format(c.get(Calendar.MINUTE))
+        return "${if (h == 0) 12 else h}:%02d".format(java.util.Locale.US, c.get(Calendar.MINUTE))
     }
     fun ampm(t: Long): String = if (Calendar.getInstance().apply { timeInMillis = t }.get(Calendar.HOUR_OF_DAY) < 12) "ص" else "م"
 
@@ -138,8 +138,8 @@ object HomeArt {
         if (m < 60) return "$m دقيقة"
         val h = m / 60
         val r = m % 60
-        val hs = when (h) { 1 -> "ساعة"; 2 -> "ساعتين"; else -> "$h ساعات" }
-        return if (r == 0) hs else "$hs و$r دقيقة"
+        val hs = when (h) { 1 -> "ساعة"; 2 -> "ساعتين"; in 3..10 -> "$h ساعات"; else -> "$h ساعة" }
+        return if (r == 0) hs else "$hs و$r ${if (r in 3..10) "دقايق" else "دقيقة"}"
     }
 
     // ---- text ----
@@ -147,6 +147,8 @@ object HomeArt {
         textSize = size
         this.color = color
         typeface = face ?: plex(ctx, weight)
+        // a soft shade under every letter, so the widgets stay legible on bright wallpapers
+        setShadowLayer(3f, 0f, 1f, 0x59000000)
     }
     /** One line. [anchor]: the x of its right edge (RIGHT), left edge (LEFT) or centre (CENTER); [y] is the baseline. */
     fun line(c: Canvas, text: String, x: Float, y: Float, p: TextPaint, align: Paint.Align = Paint.Align.RIGHT, maxW: Float = 0f) {
@@ -320,7 +322,7 @@ object HomeArt {
         val crest = sky.optJSONObject("crest")?.optDouble("$n", 0.41)?.toFloat() ?: 0.41f
         val bmp = paintings.getOrPut(n) {
             try {
-                ctx.assets.open("flutter_assets/assets/sky/v2/p%02d.webp".format(n)).use {
+                ctx.assets.open("flutter_assets/assets/sky/v2/p%02d.webp".format(java.util.Locale.US, n)).use {
                     android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
                 }
             } catch (_: Exception) { null }
@@ -335,7 +337,7 @@ object HomeArt {
         val n = sceneFor(sky, d, now)
         if (n !in 1..20) return null
         return frosts.getOrPut(n) {
-            try { ctx.assets.open("flutter_assets/assets/sky/v2/p%02d_blur.webp".format(n)).use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+            try { ctx.assets.open("flutter_assets/assets/sky/v2/p%02d_blur.webp".format(java.util.Locale.US, n)).use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
         }
     }
 

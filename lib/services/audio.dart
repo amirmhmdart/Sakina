@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/settings.dart';
 
@@ -29,7 +30,7 @@ const _pl = 'https://prayertime.live/audio/adhan/';
 const _gh = 'https://github.com/amirmhmdart/Sakina/releases/download/voices/';
 
 const adhanCatalog = [
-  RemoteAdhan('dl_abumuawiya', 'محمد أبو معاوية', 'Beautiful Azan', '${_gh}abu-muawiya-adhan.m4a'),
+  RemoteAdhan('dl_abumuawiya', 'محمد أبو معاوية', 'أذان', '${_gh}abu-muawiya-adhan.m4a'),
   RemoteAdhan('dl_alafasy_dubai', 'مشاري العفاسي · دبي', 'الكويت', '${_al}a4.mp3'),
   RemoteAdhan('dl_alafasy_2', 'مشاري العفاسي · 2', 'الكويت', '${_al}a7.mp3'),
   RemoteAdhan('dl_ozcan', 'حافظ مصطفى أوزجان', 'تركيا', '${_al}a2.mp3'),
@@ -57,14 +58,17 @@ const adhanCatalog = [
 ];
 
 class Reciter {
-  const Reciter(this.id, this.name, this.server, this.everyAyah);
+  const Reciter(this.id, this.name, this.server, this.everyAyah, {this.missing = const {}, this.timingAsset});
   final String id;
   final String name;
   final String server; // mp3quran: <server>/<001>.mp3
   final String everyAyah; // everyayah.com folder, for single ayat ('' = whole surahs only)
+  /// Surahs this recording doesn't have yet; those play in the first reciter's voice.
+  final Set<int> missing;
 
   /// Recordings that exist only as whole surahs (another riwayah, an old recording).
-  bool get surahOnly => everyAyah.isEmpty;
+  bool get surahOnly => everyAyah.isEmpty && timingAsset == null;
+  final String? timingAsset;
 }
 
 const _mq = 'https://cdn.mp3quran.net/audio/';
@@ -74,7 +78,8 @@ const reciters = [
   Reciter('abdulbasit-abdulsamad/r1', 'عبد الباسط عبد الصمد · مجوّد', '${_mq}abdulbasit-abdulsamad/r1/', 'AbdulSamad_64kbps_QuranExplorer.Com'),
   Reciter('muhammad-minshawi/r1', 'محمد صديق المنشاوي · مرتل', '${_mq}muhammad-minshawi/r1/', 'Minshawy_Murattal_128kbps'),
   Reciter('muhammad-minshawi/r2', 'محمد صديق المنشاوي · مجوّد', '${_mq}muhammad-minshawi/r2/', 'Minshawy_Mujawwad_192kbps'),
-  Reciter('mahmoud-husary/r1', 'محمود خليل الحصري', '${_mq}mahmoud-husary/r1/', 'Husary_128kbps'),
+  Reciter('mahmoud-husary/r1', 'محمود خليل الحصري · مرتّل (مصحف الإذاعة)', '${_mq}mahmoud-husary/r1/', 'Husary_128kbps'),
+  Reciter('mahmoud-husary/r2', 'محمود خليل الحصري · المصحف المجوّد', '${_mq}mahmoud-husary/r2/', 'Husary_Mujawwad_64kbps'),
   Reciter('mahmoud-banna/r1', 'محمود علي البنا', '${_mq}mahmoud-banna/r1/', 'mahmoud_ali_al_banna_32kbps'),
   Reciter('muhammad-tablawi/r1', 'محمد الطبلاوي', '${_mq}muhammad-tablawi/r1/', 'Mohammad_al_Tablaway_128kbps'),
   Reciter('maher-muaiqly/r1', 'ماهر المعيقلي', '${_mq}maher-muaiqly/r1/', 'MaherAlMuaiqly128kbps'),
@@ -82,8 +87,38 @@ const reciters = [
   Reciter('yasser-dosari/r1', 'ياسر الدوسري', '${_mq}yasser-dosari/r1/', 'Yasser_Ad-Dussary_128kbps'),
   Reciter('nasser-qatami/r1', 'ناصر القطامي', '${_mq}nasser-qatami/r1/', 'Nasser_Alqatami_128kbps'),
   Reciter('ali-hudhaifi/r1', 'علي الحذيفي', '${_mq}ali-hudhaifi/r1/', 'Hudhaify_128kbps'),
+  Reciter('mustafa-ismail/r1', 'مصطفى إسماعيل · مرتل', '${_mq}mustafa-ismail/r1/', 'Mustafa_Ismail_48kbps'),
+  Reciter('abdulrahman-sudais/r1', 'عبد الرحمن السديس', '${_mq}abdulrahman-sudais/r1/', 'Abdurrahmaan_As-Sudais_192kbps'),
+  Reciter('saad-ghamdi/r1', 'سعد الغامدي', '${_mq}saad-ghamdi/r1/', 'Ghamadi_40kbps'),
+  Reciter('ahmad-ajmi/r1', 'أحمد العجمي', '${_mq}ahmad-ajmi/r1/', 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net'),
+  Reciter('abubakr-shatri/r1', 'أبو بكر الشاطري', '${_mq}abubakr-shatri/r1/', 'Abu_Bakr_Ash-Shaatree_128kbps'),
+  Reciter('muhammad-ayyub/r1', 'محمد أيوب', '${_mq}muhammad-ayyub/r1/', 'Muhammad_Ayyoub_128kbps'),
+  Reciter('muhammad-jibreel/r1', 'محمد جبريل', '${_mq}muhammad-jibreel/r1/', 'Muhammad_Jibreel_128kbps'),
+  Reciter('salah-budair/r1', 'صلاح البدير', '${_mq}salah-budair/r1/', 'Salah_Al_Budair_128kbps'),
+  Reciter('abdullah-juhani/r1', 'عبد الله الجهني', '${_mq}abdullah-juhani/r1/', 'Abdullaah_3awwaad_Al-Juhaynee_128kbps'),
+  Reciter('hani-rifai/r1', 'هاني الرفاعي', '${_mq}hani-rifai/r1/', 'Hani_Rifai_192kbps'),
+  Reciter('abdullah-basfar/r1', 'عبد الله بصفر', '${_mq}abdullah-basfar/r1/', 'Abdullah_Basfar_192kbps'),
+  Reciter('fares-abbad/r1', 'فارس عباد', '${_mq}fares-abbad/r1/', 'Fares_Abbad_64kbps'),
+  Reciter('khalid-qahtani/r1', 'خالد القحطاني', '${_mq}khalid-qahtani/r1/', 'Khaalid_Abdullaah_al-Qahtaanee_192kbps'),
+  Reciter('islam-sobhi/r1', 'إسلام صبحي · مرتل', '', '', timingAsset: 'assets/quran/islam_sobhi.json'),
+  // whole surahs (mp3quran.net, all 114)
+  Reciter('mustafa-ismail/r2', 'مصطفى إسماعيل · مجوّد', '${_mq}mustafa-ismail/r2/', ''),
+  Reciter('khalid-jalil/r1', 'خالد الجليل', '${_mq}khalid-jalil/r1/', ''),
+  Reciter('raad-kurdi/r1', 'رعد محمد الكردي', '${_mq}raad-kurdi/r1/', ''),
+  Reciter('muhammad-muhaisni/r1', 'محمد المحيسني', '${_mq}muhammad-muhaisni/r1/', ''),
+  Reciter('ahmad-nufais/r1', 'أحمد النفيس', '${_mq}ahmad-nufais/r1/', ''),
+  Reciter('peshawa-kurdi/r1', 'بيشه وا قادر الكردي', '${_mq}peshawa-kurdi/r1/', ''),
+  Reciter('muhammad-luhaidan/r1', 'محمد اللحيدان', '${_mq}muhammad-luhaidan/r1/', ''),
+  Reciter('idrees-abkar/r1', 'إدريس أبكر', '${_mq}idrees-abkar/r1/', ''),
+  Reciter('ali-jaber/r1', 'علي جابر', '${_mq}ali-jaber/r1/', ''),
+  Reciter('abdullah-matrood/r1', 'عبد الله المطرود', '${_mq}abdullah-matrood/r1/', ''),
+  Reciter('abdullah-mousa/r1', 'عبد الله الموسى', '${_mq}abdullah-mousa/r1/', ''),
+  Reciter('salah-bukhatir/r1', 'صلاح بو خاطر', '${_mq}salah-bukhatir/r1/', ''),
+  Reciter('haitham-dukhain/r1', 'هيثم الدخين · حفص', '${_mq}haitham-dukhain/r1/', ''),
+  Reciter('abdulrasheed-sufi/r3', 'عبد الرشيد صوفي · حفص', '${_mq}abdulrasheed-sufi/r3/', ''),
+  Reciter('ayman-suwaid/r1', 'أيمن رشدي سويد · المصحف المعلّم', 'https://server15.mp3quran.net/a-rushdi/Almusshaf-Al-Mo-lim/', ''),
   // whole surahs only: Minshawi's 1387 AH recording and other riwayat (mp3quran.net)
-  Reciter('muhammad-minshawi/r4', 'المنشاوي · تسجيل 1387هـ', '${_mq}muhammad-minshawi/r4/', ''),
+  Reciter('muhammad-minshawi/r4', 'المنشاوي · تسجيل 1387هـ', '${_mq}muhammad-minshawi/r4/', '', missing: {16, 23, 24, 35}),
   Reciter('mahmoud-husary/r3', 'الحصري · ورش عن نافع', '${_mq}mahmoud-husary/r3/', ''),
   Reciter('mahmoud-husary/r5', 'الحصري · قالون عن نافع', '${_mq}mahmoud-husary/r5/', ''),
   Reciter('mahmoud-husary/r4', 'الحصري · الدوري عن أبي عمرو', '${_mq}mahmoud-husary/r4/', ''),
@@ -93,8 +128,32 @@ const reciters = [
 
 Reciter reciterById(String id) => reciters.firstWhere((r) => r.id == id, orElse: () => reciters.first);
 String _p3(int n) => n.toString().padLeft(3, '0');
-String surahUrl(Reciter r, int n) => '${r.server}${_p3(n)}.mp3';
+String surahUrl(Reciter r, int n) => r.missing.contains(n) ? surahUrl(reciters.first, n) : '${r.server}${_p3(n)}.mp3';
+Future<String> reciterPreviewUrl(Reciter reciter) async {
+  final asset = reciter.timingAsset;
+  return asset == null ? surahUrl(reciter, 1) : (await _TimedChapter.load(asset, 1)).url;
+}
+
 String ayahUrl(Reciter r, int s, int a) => 'https://everyayah.com/data/${r.everyAyah}/${_p3(s)}${_p3(a)}.mp3';
+
+/// Timing offsets belong to the exact recording URL in the same chapter entry.
+class _TimedChapter {
+  const _TimedChapter(this.url, this.ayat);
+  final String url;
+  final List<({int start, int end})> ayat;
+
+  static final _catalogs = <String, Map<String, dynamic>>{};
+
+  static Future<_TimedChapter> load(String asset, int surah) async {
+    final chapters = _catalogs[asset] ??=
+        jsonDecode(await rootBundle.loadString(asset)) as Map<String, dynamic>;
+    final chapter = chapters['$surah'] as List<dynamic>;
+    return _TimedChapter(chapter[0] as String, [
+      for (final range in chapter[1] as List<dynamic>)
+        (start: range[0] as int, end: range[1] as int),
+    ]);
+  }
+}
 
 /// One shared player for recitation and dua audio, so only one thing plays at a time.
 class Listen {
@@ -102,7 +161,7 @@ class Listen {
   static final now = ValueNotifier<String?>(null); // key of what's playing
   static bool _wired = false;
 
-  static Future<void> toggle(String key, String url) async {
+  static Future<void> toggle(String key, String url, {String? filePath}) async {
     if (Recitation.I.playing) await Recitation.I.stop();
     if (!_wired) {
       _wired = true;
@@ -116,8 +175,8 @@ class Listen {
     now.value = key;
     try {
       final local = await localFile(key);
-      if (await local.exists()) {
-        await player.play(DeviceFileSource(local.path));
+      if (filePath != null || await local.exists()) {
+        await player.play(DeviceFileSource(filePath ?? local.path));
       } else {
         await player.play(UrlSource(url));
       }
@@ -137,9 +196,24 @@ class Listen {
 class Recitation extends ChangeNotifier {
   static final I = Recitation._();
   Recitation._() {
-    _p.onPlayerComplete.listen((_) => _next());
+    _p.positionUpdater = TimerPositionUpdater(
+      getPosition: _p.getCurrentPosition,
+      interval: const Duration(milliseconds: 60),
+    );
+    _p.onPositionChanged.listen(_followTimedPosition);
+    _p.onPositionChanged.listen(_saveListeningPosition);
+    _p.onPlayerComplete.listen((_) {
+      if (_pendingRequest != null) return;
+      _loadedTimedSurah = null;
+      _next();
+    });
   }
   final _p = AudioPlayer();
+  _TimedChapter? _timedChapter;
+  int? _loadedTimedSurah;
+  int _request = 0;
+  int? _pendingRequest;
+  Future<void> _playerActions = Future.value();
   List<(int, int)> queue = [];
   int index = -1;
   bool repeatAyah = false;
@@ -213,11 +287,55 @@ class Recitation extends ChangeNotifier {
   /// The surah playing as one continuous recording (no ayah-by-ayah), when chosen or when the
   /// reciter only exists as whole surahs.
   int? whole;
+  static const _resumeKey = 'quran.listening';
+  int _savedSecond = -1;
+  (String, int, int, int)? lastListening;
 
-  Future<void> start(List<(int, int)> ayat, String reciter, {int from = 0}) async {
+  Future<void> loadListeningPosition() async {
+    final value = (await SharedPreferences.getInstance()).getStringList(_resumeKey);
+    if (value == null || value.length != 4 || !reciters.any((r) => r.id == value.first)) return;
+    final surah = int.tryParse(value[1]), ayah = int.tryParse(value[2]), ms = int.tryParse(value[3]);
+    if (surah == null || surah < 1 || surah > 114 || ayah == null || ayah < 0 || ms == null || ms < 0) return;
+    lastListening = (value.first, surah, ayah, ms);
+    notifyListeners();
+  }
+
+  void _saveListeningPosition(Duration time) {
+    if (_pendingRequest != null || !playing || time.inSeconds == _savedSecond) return;
+    final verse = current;
+    final surah = whole ?? verse!.$1;
+    final ayah = whole == null ? verse!.$2 : 0;
+    final reciter = reciterId, ms = time.inMilliseconds;
+    _savedSecond = time.inSeconds;
+    lastListening = (reciter, surah, ayah, ms);
+    unawaited(SharedPreferences.getInstance().then((prefs) => prefs.setStringList(_resumeKey, [reciter, '$surah', '$ayah', '$ms'])));
+  }
+
+  Future<void> resumeListening(int ayahCount) async {
+    final saved = lastListening;
+    if (saved == null) return;
+    final (reciter, surah, ayah, ms) = saved;
+    await start(ayah == 0 ? [(surah, 1)] : [for (var i = ayah; i <= ayahCount; i++) (surah, i)], reciter, continuous: ayah == 0);
+    if (reciterId == reciter && (whole == surah || current == (surah, ayah))) {
+      await _p.seek(Duration(milliseconds: ms));
+    }
+  }
+
+  /// Preview audio pauses the active recitation without clearing its queue or position.
+  Future<void> Function() pauseForPreview() {
+    final request = _request;
+    final paused = _p.state == PlayerState.playing ? _p.pause() : null;
+    return () async {
+      await paused;
+      if (paused != null && request == _request && _p.state == PlayerState.paused) await _p.resume();
+    };
+  }
+
+  Future<void> start(List<(int, int)> ayat, String reciter, {int from = 0, bool? continuous}) async {
     await Listen.stop();
     reciterId = reciter;
-    if (ayat.isNotEmpty && (Settings.I.wholeSurah || reciterById(reciter).surahOnly)) {
+    _savedSecond = -1;
+    if (ayat.isNotEmpty && ((continuous ?? Settings.I.wholeSurah) || reciterById(reciter).surahOnly)) {
       queue = [];
       index = -1;
       whole = ayat[from.clamp(0, ayat.length - 1)].$1;
@@ -232,32 +350,99 @@ class Recitation extends ChangeNotifier {
     await _play();
   }
 
-  Future<void> _playWhole() async {
-    final n = whole;
-    if (n == null) return;
-    final r = reciterById(reciterId);
-    final f = await localFile('surah_${r.id}_$n');
-    try {
-      await _p.stop();
-      await _p.play(await f.exists() ? DeviceFileSource(f.path) : UrlSource(surahUrl(r, n)));
-      if (speed != 1.0) await _p.setPlaybackRate(speed);
-    } catch (_) {
-      await stop();
-    }
+  // Serialize player commands so a slow seek cannot finish after a newer stop or selection.
+  Future<void> _updatePlayer(Future<void> Function() action) {
+    final request = ++_request;
+    _pendingRequest = request;
+    return _playerActions = _playerActions.then((_) async {
+      if (request != _request) return;
+      try {
+        await action();
+      } catch (_) {
+        if (request == _request && playing) unawaited(stop());
+      } finally {
+        if (_pendingRequest == request) _pendingRequest = null;
+      }
+    });
   }
 
-  Future<void> _play() async {
-    final c = current;
-    if (c == null) return;
-    final r = reciterById(reciterId);
-    final f = await localFile('ayah_${r.id}_${c.$1}_${c.$2}');
-    try {
+  Future<Source> _chapterSource(Reciter reciter, int surah, _TimedChapter? chapter) async {
+    // The older MP3Quran downloads have different timing offsets.
+    final key = chapter == null ? 'surah_${reciter.id}_$surah' : 'timed_surah_${reciter.id}_$surah';
+    final file = await localFile(key);
+    return await file.exists()
+        ? DeviceFileSource(file.path)
+        : UrlSource(chapter?.url ?? surahUrl(reciter, surah));
+  }
+
+  Future<void> _playWhole() {
+    _savedSecond = -1;
+    final surah = whole;
+    if (surah == null) return Future.value();
+    final reciter = reciterById(reciterId);
+    return _updatePlayer(() async {
+      _timedChapter = null;
+      _loadedTimedSurah = null;
+      final asset = reciter.timingAsset;
+      final chapter = asset == null ? null : await _TimedChapter.load(asset, surah);
       await _p.stop();
-      await _p.play(await f.exists() ? DeviceFileSource(f.path) : UrlSource(ayahUrl(r, c.$1, c.$2)));
+      await _p.play(await _chapterSource(reciter, surah, chapter));
       if (speed != 1.0) await _p.setPlaybackRate(speed);
-    } catch (_) {
-      await stop();
+    });
+  }
+
+  Future<void> _play() {
+    _savedSecond = -1;
+    final ayah = current;
+    if (ayah == null) return Future.value();
+    final reciter = reciterById(reciterId);
+    return _updatePlayer(() async {
+      final asset = reciter.timingAsset;
+      if (asset != null) {
+        final sameChapter = _loadedTimedSurah == ayah.$1 && _p.state == PlayerState.playing;
+        final chapter = sameChapter ? _timedChapter! : await _TimedChapter.load(asset, ayah.$1);
+        final start = Duration(milliseconds: chapter.ayat[ayah.$2 - 1].start);
+        if (sameChapter) {
+          await _p.seek(start);
+        } else {
+          await _p.stop();
+          await _p.play(await _chapterSource(reciter, ayah.$1, chapter), position: start);
+          if (speed != 1.0) await _p.setPlaybackRate(speed);
+        }
+        _timedChapter = chapter;
+        _loadedTimedSurah = ayah.$1;
+        return;
+      }
+
+      _timedChapter = null;
+      _loadedTimedSurah = null;
+      final f = await localFile('ayah_${reciter.id}_${ayah.$1}_${ayah.$2}');
+      await _p.stop();
+      await _p.play(await f.exists() ? DeviceFileSource(f.path) : UrlSource(ayahUrl(reciter, ayah.$1, ayah.$2)));
+      if (speed != 1.0) await _p.setPlaybackRate(speed);
+    });
+  }
+
+  void _followTimedPosition(Duration position) {
+    final chapter = _timedChapter;
+    final ayah = current;
+    if (_pendingRequest != null || chapter == null || ayah == null || _loadedTimedSurah != ayah.$1) return;
+    final range = chapter.ayat[ayah.$2 - 1];
+    final now = position.inMilliseconds;
+    if (now < range.end) return;
+    final next = index + 1 < queue.length ? queue[index + 1] : null;
+    if (!repeatAyah && next == (ayah.$1, ayah.$2 + 1)) {
+      final nextStart = chapter.ayat[ayah.$2].start;
+      // Keep the original recording continuous across short pauses between adjacent ayat.
+      if (nextStart - range.end <= 1200) {
+        if (now >= nextStart) {
+          index++;
+          notifyListeners();
+        }
+        return;
+      }
     }
+    _next();
   }
 
   void _next() {
@@ -296,17 +481,30 @@ class Recitation extends ChangeNotifier {
     _sleepT?.cancel();
     sleepAt = null;
     sleepEndOfSurah = false;
-    await _p.stop();
-    await _p.setVolume(1);
     index = -1;
     queue = [];
     whole = null;
     notifyListeners();
+    await _updatePlayer(() async {
+      _timedChapter = null;
+      _loadedTimedSurah = null;
+      await _p.stop();
+      await _p.setVolume(1);
+    });
   }
 
   /// Downloads every ayah of a surah for offline listening; returns false if it failed.
   static Future<bool> downloadSurah(String reciter, int surah, int count, void Function(double) progress) async {
     final r = reciterById(reciter);
+    final asset = r.timingAsset;
+    if (asset != null || r.surahOnly) {
+      final chapter = asset == null ? null : await _TimedChapter.load(asset, surah);
+      final key = chapter == null ? 'surah_${r.id}_$surah' : 'timed_surah_${r.id}_$surah';
+      final exists = await (await localFile(key)).exists();
+      final ok = exists || await download(key, chapter?.url ?? surahUrl(r, surah), progress: progress) != null;
+      if (ok) progress(1);
+      return ok;
+    }
     for (var a = 1; a <= count; a++) {
       final key = 'ayah_${r.id}_${surah}_$a';
       if (!await (await localFile(key)).exists()) {
@@ -319,7 +517,12 @@ class Recitation extends ChangeNotifier {
 
   static Future<bool> isDownloaded(String reciter, int surah, int count) async {
     final r = reciterById(reciter);
-    return (await localFile('ayah_${r.id}_${surah}_$count')).exists();
+    final key = r.timingAsset != null
+        ? 'timed_surah_${r.id}_$surah'
+        : r.surahOnly
+        ? 'surah_${r.id}_$surah'
+        : 'ayah_${r.id}_${surah}_$count';
+    return (await localFile(key)).exists();
   }
 }
 
@@ -334,22 +537,34 @@ Future<File> localFile(String key) async => File('${(await _dir('audio')).path}/
 /// Downloads [url] into the app's storage; reports 0..1 progress.
 Future<File?> download(String key, String url, {void Function(double)? progress}) async {
   final f = await localFile(key);
+  final client = http.Client();
+  Directory? scratch;
   try {
-    final req = await http.Client().send(http.Request('GET', Uri.parse(url))..headers['User-Agent'] = 'Mozilla/5.0 Sakina');
+    final req = await client.send(http.Request('GET', Uri.parse(url))..headers['User-Agent'] = 'Mozilla/5.0 Sakina');
     if (req.statusCode != 200) return null;
     final total = req.contentLength ?? 0;
-    final sink = f.openWrite();
+    scratch = await f.parent.createTemp('audio-');
+    final partial = File('${scratch.path}/partial');
+    final sink = partial.openWrite();
     var got = 0;
-    await for (final chunk in req.stream) {
-      sink.add(chunk);
-      got += chunk.length;
-      if (total > 0) progress?.call(got / total);
+    try {
+      await for (final chunk in req.stream.timeout(const Duration(seconds: 25))) {
+        sink.add(chunk);
+        got += chunk.length;
+        if (total > 0) progress?.call((got / total).clamp(0.0, 1.0));
+      }
+    } finally {
+      await sink.close();
     }
-    await sink.close();
-    return f;
+    if (got == 0 || (total > 0 && got != total)) return null;
+    return await partial.rename(f.path);
   } catch (_) {
-    if (await f.exists()) await f.delete();
     return null;
+  } finally {
+    client.close();
+    try {
+      await scratch?.delete(recursive: true);
+    } catch (_) {}
   }
 }
 
@@ -381,10 +596,13 @@ class NativeFiles {
   }
 
   /// The app-open basmala, Minshawi (res/raw/intro_basmala). The native side plays it only when the ringer is on.
-  static Future<void> chime() async {
+  /// Returns true when the voice actually started (ringer on), so the splash can wait for «الرحيم».
+  static Future<bool> chime() async {
     try {
-      await _ch.invokeMethod('chime');
-    } catch (_) {}
+      return await _ch.invokeMethod('chime') == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<void> openAutostart() async {

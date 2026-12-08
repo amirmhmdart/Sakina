@@ -6,7 +6,35 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+abstract class WatchQuranAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val source: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copyAssets() {
+        val from = source.get().asFile
+        val to = output.get().asFile
+        for (name in listOf("quran.json", "LICENSE.txt")) {
+            from.resolve(name).copyTo(to.resolve(name), overwrite = true)
+        }
+    }
+}
+
+val watchQuranAssets = tasks.register<WatchQuranAssets>("generateWatchQuranAssets") {
+    source.set(rootProject.layout.projectDirectory.dir("../assets/quran"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(watchQuranAssets, WatchQuranAssets::output)
+    }
+}
+
 android {
+
     namespace = "app.sakina.app"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
@@ -17,8 +45,8 @@ android {
         applicationId = "app.sakina.app"
         minSdk = 30 // Wear OS 3: Galaxy Watch4 and newer, Pixel Watch, every current Wear OS watch
         targetSdk = 35 // Google Play: Wear OS apps target Android 15 (API 35) from 31 Aug 2026
-        versionCode = 100024 // watch 1.0.5, same number as the phone, offset so Play can hold both
-        versionName = "1.0.5"
+        versionCode = 100033
+        versionName = "1.1.3"
     }
 
     lint {
@@ -45,7 +73,10 @@ android {
         val f = rootProject.file("../keys/key.properties")
         if (f.exists()) f.inputStream().use { load(it) }
     }
-    val forPlay = project.hasProperty("play") && playProps.getProperty("storeFile") != null
+    val playRequested = project.hasProperty("play")
+    val forPlay = playRequested && playProps.getProperty("storeFile") != null
+    buildFeatures { buildConfig = true }
+    defaultConfig { buildConfigField("boolean", "GITHUB_UPDATES", (!playRequested).toString()) }
     if (forPlay) {
         signingConfigs.create("upload") {
             storeFile = rootProject.file(playProps.getProperty("storeFile"))
@@ -96,6 +127,8 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout-expression:1.4.2")
     implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.3.0")
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
+    // standalone: one location fix (the watch's own, or the phone's through the watch)
+    implementation("com.google.android.gms:play-services-location:21.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation("com.google.guava:guava:33.4.8-android")
     // same prayer-time algorithms as the phone's Dart `adhan` package

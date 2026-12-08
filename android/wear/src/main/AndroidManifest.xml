@@ -2,12 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-feature android:name="android.hardware.type.watch" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the adhan plays from its own foreground service (an exact alarm starts it) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- standalone: one rough location, once, for the prayer times (never in the background) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -17,8 +24,9 @@
         android:theme="@style/Sakina">
 
         <uses-library android:name="com.google.android.wearable" android:required="false" />
-        <!-- works with the phone app (it brings location and settings); not a standalone app -->
-        <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+        <!-- a standalone app: it finds its own place (or a picked city) and computes and rings everything itself;
+             with Sakina on the phone it takes the phone's place and settings and syncs «صلّيت» -->
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
         <!-- Sakina on the watch shows its own adhan and reminders (own screens, own pulses, on time even away
              from the phone): the phone app's notifications are not copied over as well -->
         <meta-data android:name="com.google.android.wearable.notificationBridgeMode" android:value="NO_BRIDGING" />
@@ -42,6 +50,8 @@
             </intent-filter>
         </service>
 
+        <service android:name=".WristAdhan" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
         <receiver android:name=".AdhanAlarm" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -54,6 +64,14 @@
         <receiver android:name=".PrayedReceiver" android:exported="false" />
 
         <service android:name=".NextPrayerTile" android:exported="true" android:label="@string/tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@mipmap/ic_launcher" />
+        </service>
+
+        <service android:name=".WirdTile" android:exported="true" android:label="كمّل وردك"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />

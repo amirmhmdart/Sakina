@@ -2,6 +2,5 @@
 <!-- The Google Play build: Play delivers updates itself, so the app never installs packages. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
-    <!-- «أذكار على جنب الشاشة» stays in the GitHub build only: Play reviews «display over other apps» strictly -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <!-- «أذكار على جنب الشاشة» stays off in the Play build (Side.dart); «السبحة العائمة» uses «display over other apps» on Play too, started only by the owner -->
 </manifest>

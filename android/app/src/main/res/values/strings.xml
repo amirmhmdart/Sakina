@@ -18,6 +18,8 @@
     <string name="w_tasbih_label">السبحة</string>
     <string name="w_tasbih_desc">سبحة على الشاشة الرئيسية: المس عشان تعدّ</string>
     <string name="w_wird_label">وِردك</string>
+    <string name="w_ayah_label">آية اليوم</string>
+    <string name="w_ayah_desc">آية هادية كل يوم بخط المصحف، والمسة تفتحها في المصحف</string>
     <string name="w_wird_desc">كمّل القرآن من الآية اللي وقفت عندها</string>
     <string name="w_prayed_label">صلّيت؟</string>
     <string name="w_prayed_desc">علّم الصلوات اللي صلّيتها النهارده</string>

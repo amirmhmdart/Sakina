@@ -23,17 +23,35 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   String? locError;
   bool busy = false;
   final granted = [false, false, false, false];
+  bool advanced = false;
+
+  Future<void> _refreshPermissions() async {
+    try {
+      final state = await Future.wait([Notify.notificationsOk(), Notify.exactOk(), Notify.batteryOk()]);
+      if (mounted) setState(() {
+        granted[0] = state[0];
+        granted[1] = state[1];
+        granted[3] = state[2];
+      });
+    } catch (_) {}
+  }
+
+  void _permissionsStep() {
+    setState(() => step = 3);
+    _refreshPermissions();
+  }
 
   static const imgs = ['assets/bg/welcome.jpg', 'assets/bg/auth.jpg', 'assets/bg/fajr.jpg', 'assets/bg/isha.jpg'];
 
   Future<void> _detect() async {
     setState(() => busy = true);
     final e = await Loc.detect();
+    if (!mounted) return;
     setState(() {
       busy = false;
       locError = e;
-      if (e == null) step = 3;
     });
+    if (e == null) _permissionsStep();
   }
 
   Future<void> _finish() async {
@@ -94,7 +112,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           const SizedBox(height: 6),
           Text('خلّينا نعرف مدينتك', textAlign: TextAlign.center, style: SK.t(28, w: FontWeight.w200)),
           const SizedBox(height: 8),
-          Text('عشان المواقيت تبقى مظبوطة بالدقيقة على مكانك.\nالموقع بيتحفظ على موبايلك بس.', textAlign: TextAlign.center, style: SK.t(14, c: SK.text2, h: 1.7)),
+          Text('عشان المواقيت تبقى مظبوطة بالدقيقة على مكانك.\nالموقع بيتحسب على جهازك، ويتزامن مع ساعتك لو متصلة.', textAlign: TextAlign.center, style: SK.t(14, c: SK.text2, h: 1.7)),
           if (locError != null) ...[const SizedBox(height: 8), Text(locError!, textAlign: TextAlign.center, style: SK.t(13, c: SK.candle))],
           const SizedBox(height: 24),
           PearlButton(busy ? 'بنحدد موقعك…' : 'استخدم موقعي', onTap: busy ? null : _detect),
@@ -103,7 +121,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             final c = await pickCity(context);
             if (c != null) {
               await Loc.setCity(c);
-              setState(() => step = 3);
+              if (mounted) _permissionsStep();
             }
           }),
         ]);
@@ -119,12 +137,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           const SizedBox(height: 6),
           Text('عشان الأذان ميفوتكش', textAlign: TextAlign.center, style: SK.t(28, w: FontWeight.w200)),
           const SizedBox(height: 8),
-          Text('موبايلات كتير بتنيّم التطبيقات عشان البطارية.\nالأذونات دي بتضمن إن الأذان يشتغل في وقته.', textAlign: TextAlign.center, style: SK.t(13, c: SK.text2, h: 1.7)),
+          Text('موبايلات كتير بتنيّم التطبيقات عشان البطارية.\nفعّل الإشعارات والمنبّهات الدقيقة للأذان الموقّت.', textAlign: TextAlign.center, style: SK.t(13, c: SK.text2, h: 1.7)),
           const SizedBox(height: 12),
           Glass(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Column(children: [
-              for (var i = 0; i < rows.length; i++)
+              for (var i = 0; i < (advanced ? rows.length : 2); i++)
                 Container(
                   constraints: const BoxConstraints(minHeight: 60),
                   decoration: BoxDecoration(border: i < rows.length - 1 ? const Border(bottom: BorderSide(color: SK.sep)) : null),
@@ -142,8 +160,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                         onPressed: granted[i]
                             ? null
                             : () async {
-                                await rows[i].$4();
-                                setState(() => granted[i] = true);
+                                final allowed = await rows[i].$4();
+                                if (mounted) setState(() => granted[i] = allowed);
+                                await _refreshPermissions();
                               },
                         child: Text(granted[i] ? 'تم' : 'اسمح', style: SK.t(13, w: FontWeight.w600, c: granted[i] ? SK.lilacSoft : SK.pearl)),
                       ),
@@ -152,8 +171,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 ),
             ]),
           ),
-          const SizedBox(height: 16),
-          PearlButton('تمام، يلا', onTap: _finish),
+          TextButton(onPressed: () => setState(() => advanced = !advanced), child: Text(advanced ? 'إخفاء الإعدادات الإضافية' : 'إعدادات أذان إضافية')),
+          PearlButton('افتح سكينة', onTap: _finish),
         ]);
     }
   }
@@ -161,6 +180,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
 /// The place picker (search the Arab world, or browse your country).
 Future<City?> pickCity(BuildContext context) => pickPlace(context);
+
+
 
 
 /// Welcome and account in one calm screen: the logo, why an account helps, Google, or guest.
@@ -194,31 +215,28 @@ class WelcomeAccount extends StatelessWidget {
         Glass(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Column(children: [
-            why('check', 'صلواتك وختمتك محفوظين، حتى لو غيّرت الموبايل'),
-            why('bookmark', 'مكان ما وقفت في القرآن ومحفوظاتك معاك'),
-            why('lock', 'من غير إعلانات ومن غير بيع بيانات. أبدًا'),
+            why('check', 'سجلّك وختمتك معاك في أي موبايل'),
+            why('bookmark', 'وقفتك في القرآن ومحفوظاتك'),
+            why('lock', 'لا إعلانات ولا بيع بيانات. أبدًا'),
           ]),
         ),
         const SizedBox(height: 18),
-        if (Account.I.ready)
-          GoogleButton(
-            busy: Account.I.busy,
-            onTap: () async {
-              if (await signInFlow(context)) onDone();
-            },
-          )
-        else
-          Text('الدخول بحساب Google محتاج إنترنت، تقدر تعمله بعدين من البروفايل', textAlign: TextAlign.center, style: SK.t(12.5, c: SK.text3)),
-        const SizedBox(height: 6),
-        TextButton(
-          onPressed: () async {
+        PearlButton(
+          'كمّل من غير حساب',
+          onTap: () async {
             Settings.I.guest = true;
             Settings.I.accountPitched = true;
             await Settings.I.save();
             onDone();
           },
-          child: Text('ادخل كزائر', style: SK.t(15.5, w: FontWeight.w500, c: SK.lilacSoft)),
         ),
+        if (Account.I.ready)
+          TextButton(
+            onPressed: Account.I.busy ? null : () async {
+              if (await signInFlow(context)) onDone();
+            },
+            child: const Text('استرجع نسختك الاحتياطية بحساب Google'),
+          ),
         Text('تقدر تعمل حساب في أي وقت من البروفايل', style: SK.t(11.5, c: SK.text3)),
       ]),
     );

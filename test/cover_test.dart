@@ -144,9 +144,9 @@ Widget _copy(Uint8List logo, {double logoW = 112, String? body, Widget? extra, d
       _badges(),
     ]);
 
-Future<void> _shoot(WidgetTester tester, String plate, String out, Widget Function(Uint8List logo) over) async {
-  tester.view.physicalSize = const Size(3840, 2160);
-  tester.view.devicePixelRatio = 4;
+Future<void> _shoot(WidgetTester tester, String plate, String out, Widget Function(Uint8List logo) over, {Size size = const Size(3840, 2160), double dpr = 4}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = dpr;
   await tester.runAsync(_fonts);
   final bg = File('docs/day/raw/$plate').readAsBytesSync();
   final logo = File('assets/brand/logo.png').readAsBytesSync();
@@ -158,7 +158,7 @@ Future<void> _shoot(WidgetTester tester, String plate, String out, Widget Functi
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Stack(children: [
-          Positioned.fill(child: Image.memory(bg, fit: BoxFit.fill, filterQuality: FilterQuality.high)),
+          Positioned.fill(child: Image.memory(bg, fit: BoxFit.cover, filterQuality: FilterQuality.high)),
           over(logo),
         ]),
       ),
@@ -213,6 +213,82 @@ void main() {
                     _proof(Ico('lock', size: 16, color: SK.lilac), 'ليك لوحدك: ', 'من غير إعلانات ولا تتبّع'),
                   ])),
             ),
+          ),
+        ]);
+      }));
+
+  // Google Play's feature graphic (1024×500): the duo plate with the watch counting down to fajr like the
+  // phone (tool/key_cover.py screen_watch_fajr_home.png cover_plate_play.png), cropped top and bottom, with only the
+  // logo and the line (Play asks for no prices, badges or calls to action on it). Rendered at 2×; then
+  // sips -s format jpeg -s formatOptions 95 -z 500 1024 docs/play/feature-graphic@2x.png --out docs/play/feature-graphic-1024x500.jpg (Play wants no alpha)
+  testWidgets('play feature graphic', (tester) => _shoot(tester, 'cover_plate_play.png', 'play/feature-graphic@2x.png', size: const Size(2048, 1000), dpr: 2, (logo) {
+        return Stack(children: [
+          Positioned(
+            right: 64,
+            top: 0,
+            bottom: 0,
+            width: 380,
+            child: Center(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                _logo(logo, 170),
+                const SizedBox(height: 26),
+                Text('الصلاة والقرآن والأذكار،', style: SK.t(38, w: FontWeight.w300, h: 1.35)),
+                Text('من غير دوشة.', style: SK.t(38, w: FontWeight.w400, c: SK.lilacSoft, h: 1.35)),
+                const SizedBox(height: 18),
+                Text('للموبايل والساعة', style: SK.t(19, c: SK.text2)),
+              ]),
+            ),
+          ),
+        ]);
+      }));
+
+  // The testers post (1080×1350, 4:5 for the Instagram/Facebook feed): the approved Play plate (phone and
+  // watch both counting down to fajr) at the bottom, the news and «Become a tester» on top. Rendered at 2×:
+  // sips -s format jpeg -s formatOptions 92 -z 1350 1080 docs/play/tester-post@2x.png --out docs/play/tester-post.jpg
+  testWidgets('play tester post', (tester) => _shoot(tester, 'cover_plate_play.png', 'play/tester-post@2x.png', size: const Size(2160, 2700), dpr: 4, (logo) {
+        return Stack(children: [
+          // the plate fills the canvas behind, and its devices sit low and centred
+          Positioned.fill(child: Container(color: SK.bg)),
+          Positioned(
+            left: 0,
+            bottom: -24,
+            width: 860,
+            height: 484,
+            child: Stack(fit: StackFit.expand, children: [
+              Image.memory(File('docs/day/raw/cover_plate_play.png').readAsBytesSync(), fit: BoxFit.fill, filterQuality: FilterQuality.high),
+              DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, 0.28], colors: [SK.bg, SK.bg.withValues(alpha: 0)]))),
+            ]),
+          ),
+          Positioned(
+            top: 40,
+            left: 0,
+            right: 0,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _logo(logo, 104),
+              const SizedBox(height: 14),
+              Text('اتوافق على Google Play', style: SK.t(25, w: FontWeight.w300, h: 1.3)),
+              const SizedBox(height: 6),
+              Text('ومحتاجين 20 حد يجرّبوه 14 يوم قبل ما ينزل لكل الناس', style: SK.t(12.5, c: SK.text2, h: 1.5)),
+              const SizedBox(height: 16),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Container(
+                  height: 46,
+                  padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
+                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white.withValues(alpha: 0.3))),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    SizedBox(width: 22, height: 24, child: CustomPaint(painter: _PlayMark())),
+                    const SizedBox(width: 10),
+                    Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('BECOME A TESTER ON', style: SK.t(8.5, w: FontWeight.w500, c: SK.text2, h: 1.1)),
+                      Text('Google Play', style: SK.t(17, w: FontWeight.w500, h: 1.15)),
+                    ]),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text('اللينك في البوست', style: SK.t(11, c: SK.candle)),
+            ]),
           ),
         ]);
       }));

@@ -10,12 +10,13 @@ import 'screens/features.dart';
 import 'screens/hisn.dart';
 import 'screens/quran_screens.dart';
 import 'screens/splash.dart';
-import 'services/account.dart';
+import 'services/float.dart';
+import 'services/app_version.dart';
 import 'services/audio.dart';
+import 'services/account.dart';
 import 'services/home_widgets.dart';
 import 'services/location.dart';
 import 'services/notify.dart';
-import 'services/updates.dart';
 import 'services/wear.dart';
 import 'theme.dart';
 import 'widgets/live_sky.dart';
@@ -34,9 +35,8 @@ Future<void> main() async {
     systemNavigationBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
   ));
-  await Settings.I.load();
+  await Future.wait([Settings.I.load(), AppVersion.load(), Recitation.I.loadListeningPosition()]);
   Mushaf.warm(); // the printed mushaf's layout, for ayat shown anywhere in its hand
-  Updates.existingUser = Settings.I.onboarded;
   await Notify.init();
   Notify.onOpen = _route;
   // tapped the floating adhan notification: open on the adhan screen
@@ -45,17 +45,24 @@ Future<void> main() async {
   Settings.onPrayed = () {
     Wear.sync();
     HomeWidgets.push();
-    if (Settings.I.endReminder) Notify.rescheduleAll(); // no «قبل خروج الوقت» for a prayer already prayed
+    if (Settings.I.endReminder || Settings.I.prayedAsk || Settings.I.fajrWake > 0) {
+      Notify.rescheduleAll();
+    }
+  };
+  await ReadMark.load();
+  ReadMark.onSaved = () {
+    Wear.readingChanged();
+    HomeWidgets.push();
   };
   await Inbox.drain(); // «صلّيت» / «قريت ✓» pressed on the phone or watch while the app was closed
   Wear.listen(() {});
+  Float.sync(); // «السبحة العائمة»: its counts join the total, and it comes back if it was on
   WidgetsBinding.instance.addObserver(_Life());
   runApp(const SakinaApp());
   // Firebase and Google sign-in wake up after the first frame: the app shows at once, the
   // account screen updates itself when they're ready
   Account.I.init();
-  // a breath of sound on opening; never for an adhan launch, never in silent or vibrate mode
-  if (Settings.I.openChime && Settings.I.onboarded && !(Notify.launchPayload?.startsWith('adhan:') ?? false)) NativeFiles.chime();
+  // the opening basmala starts with the splash animation (screens/splash.dart), so the two end together
   if (Settings.I.onboarded) {
     try {
       await Notify.rescheduleAll();
@@ -65,7 +72,13 @@ Future<void> main() async {
 
 class _Life extends WidgetsBindingObserver {
   /// You moved (another area, another city): the prayer times follow by themselves, with a small note.
+  static DateTime? _lastLook;
+
   Future<void> _followMe() async {
+    // at most every half hour: a fresh location fix on every return to the app cost battery for nothing
+    final now = DateTime.now();
+    if (_lastLook != null && now.difference(_lastLook!) < const Duration(minutes: 30)) return;
+    _lastLook = now;
     final name = await Loc.refresh();
     if (name == null) return;
     Notify.rescheduleAll();
@@ -82,6 +95,7 @@ class _Life extends WidgetsBindingObserver {
     Sky.foreground.value = state == AppLifecycleState.resumed; // the sky rests while the app is away
     if (state == AppLifecycleState.resumed) {
       _followMe();
+      Float.sync();
       Inbox.drain().then((changed) {
         if (changed) Wear.sync();
         HomeWidgets.push();
@@ -96,8 +110,14 @@ class _Life extends WidgetsBindingObserver {
 void _route(String payload) {
   final nav = navKey.currentState;
   if (nav == null) return;
-  if (payload.startsWith('adhan:')) {
-    nav.push(MaterialPageRoute(builder: (_) => AdhanScreen(prayer: payload.substring(6))));
+  if (payload.startsWith('adhan:') || payload.startsWith('wake:')) {
+    final parts = payload.split(':');
+    final millis = parts.length > 2 ? int.tryParse(parts[2]) : null;
+    nav.push(MaterialPageRoute(builder: (_) => AdhanScreen(
+      prayer: parts[1],
+      wake: parts.first == 'wake',
+      scheduledAt: millis == null ? null : DateTime.fromMillisecondsSinceEpoch(millis),
+    )));
   } else if (payload == 'adhkar:morning') {
     nav.push(MaterialPageRoute(builder: (_) => AdhkarReader(chapter: chapters[0])));
   } else if (payload == 'adhkar:evening') {

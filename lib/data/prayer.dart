@@ -148,3 +148,36 @@ String hijriLabel(DateTime d, {int adjust = 0}) {
 bool isFriday(DateTime d) => d.weekday == DateTime.friday;
 
 String prayerLabel(Prayer p, DateTime day) => p == Prayer.dhuhr && isFriday(day) ? 'الجمعة' : prayerNames[p]!;
+
+/// Approximate display window, with the sunrise and noon margins used in Egypt.
+class Duha {
+  static const afterSunrise = 25;
+  static const beforeDhuhr = 5;
+
+  static (DateTime, DateTime)? window(Map<Prayer, DateTime> times) {
+    final start = times[Prayer.sunrise]!.add(const Duration(minutes: afterSunrise));
+    final end = times[Prayer.dhuhr]!.subtract(const Duration(minutes: beforeDhuhr));
+    return start.isBefore(end) ? (start, end) : null;
+  }
+}
+
+/// The three times a voluntary prayer is forbidden (حديث عقبة بن عامر، صحيح مسلم): as the sun rises
+/// until it is up, at its zenith until it passes, and as it sets. Their length is the common estimate.
+class Nahy {
+  static const afterSunrise = 15, beforeDhuhr = 10, beforeMaghrib = 15; // minutes
+
+  /// The window [now] is in (its name and when it ends), or null.
+  static (String, DateTime)? at(DateTime now) {
+    final t = PrayerEngine.forDate(now).times;
+    final sunrise = t[Prayer.sunrise]!, dhuhr = t[Prayer.dhuhr]!, maghrib = t[Prayer.maghrib]!;
+    final w = [
+      ('الشروق', sunrise, sunrise.add(const Duration(minutes: afterSunrise))),
+      ('الزوال', dhuhr.subtract(const Duration(minutes: beforeDhuhr)), dhuhr),
+      ('الغروب', maghrib.subtract(const Duration(minutes: beforeMaghrib)), maghrib),
+    ];
+    for (final (name, from, to) in w) {
+      if (!now.isBefore(from) && now.isBefore(to)) return (name, to);
+    }
+    return null;
+  }
+}

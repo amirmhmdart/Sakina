@@ -53,12 +53,14 @@ object HomeWidgets {
         TASBIH(TasbihWidget::class.java, R.layout.widget_image),
         WIRD(WirdWidget::class.java, R.layout.widget_image),
         PRAYED(PrayedWidget::class.java, R.layout.widget_prayed),
+        AYAH(AyahWidget::class.java, R.layout.widget_image),
     }
 
     /** The app's data (JSON from lib/services/home_widgets.dart). */
     fun save(ctx: Context, json: String) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("data2", json).apply()
         refreshAll(ctx)
+        PrayerFloat.refresh(ctx)
     }
 
     private fun data(ctx: Context): HomeArt.Data? {
@@ -95,7 +97,7 @@ object HomeWidgets {
         val (dw, dh) = when (k) {
             Kind.NEXT, Kind.HIJRI, Kind.TASBIH -> 180f to 180f
             Kind.LINE, Kind.FIVE, Kind.PRAYED -> 340f to 90f
-            Kind.SUN, Kind.DHIKR, Kind.WIRD -> 340f to 180f
+            Kind.SUN, Kind.DHIKR, Kind.WIRD, Kind.AYAH -> 340f to 180f
             Kind.TODAY -> 340f to 380f
         }
         val w = o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)?.takeIf { it > 0 }?.toFloat() ?: dw
@@ -123,6 +125,7 @@ object HomeWidgets {
             Kind.TASBIH -> Draw.tasbih(ctx, c, w, h, d, st)
             Kind.WIRD -> Draw.wird(ctx, c, w, h, d)
             Kind.PRAYED -> Draw.prayed(ctx, c, w, h, d, now, prayedMap(ctx, d, now))
+            Kind.AYAH -> Draw.ayah(ctx, c, w, h, d, now)
         }
         return bmp
     }
@@ -147,6 +150,10 @@ object HomeWidgets {
                 val zones = intArrayOf(R.id.w_z0, R.id.w_z1, R.id.w_z2, R.id.w_z3, R.id.w_z4)
                 val keys = listOf("isha", "maghrib", "asr", "dhuhr", "fajr")
                 for (i in 0 until 5) v.setOnClickPendingIntent(zones[i], tap(ctx, k, keys[i], 7310 + i))
+            }
+            Kind.AYAH -> {
+                val y = Draw.ayahOf(d, now)
+                v.setOnClickPendingIntent(R.id.w_root, open(ctx, if (y != null) "read:${y.optInt("s")}:${y.optInt("a")}" else "", 7500))
             }
             Kind.WIRD -> {
                 val r = d?.o?.optJSONObject("read")
@@ -197,6 +204,8 @@ object HomeWidgets {
     }
 
     /** Today's prayers marked, from the app, with the widget's own taps on top. */
+    fun prayedToday(ctx: Context, at: Long = System.currentTimeMillis()): Map<String, Boolean> = prayedMap(ctx, data(ctx), at)
+
     fun prayedMap(ctx: Context, d: HomeArt.Data?, now: Long): Map<String, Boolean> {
         val out = HashMap<String, Boolean>()
         val today = HomeArt.dayKey(now)
@@ -261,6 +270,7 @@ class DhikrWidget : ArtWidget(HomeWidgets.Kind.DHIKR)
 class TasbihWidget : ArtWidget(HomeWidgets.Kind.TASBIH)
 class WirdWidget : ArtWidget(HomeWidgets.Kind.WIRD)
 class PrayedWidget : ArtWidget(HomeWidgets.Kind.PRAYED)
+class AyahWidget : ArtWidget(HomeWidgets.Kind.AYAH)
 
 /** The pictures. Sizes are in dp; every layout follows the approved v2 designs. */
 object Draw {
@@ -279,10 +289,30 @@ object Draw {
         return Triple(n, left, frac)
     }
 
+    /**
+     * The prayer whose time has come and isn't marked yet: the widgets keep it («أذّن من 12 دقيقة»)
+     * so you can tell if you'll still catch the jamaa, until «صلّيت» — or until the next one is near
+     * (a quarter of an hour), or three hours have passed. Returns it and the minutes since its adhan.
+     */
+    private fun pending(ctx: Context, d: HomeArt.Data, now: Long): Pair<HomeArt.Prayer, Int>? {
+        val prev = d.previous(now) ?: return null
+        if (HomeArt.dayKey(prev.t) != HomeArt.dayKey(now)) return null
+        val since = ((now - prev.t) / 60_000).toInt()
+        if (since > 180) return null
+        val n = d.next(now)
+        if (n != null && HomeArt.minutesLeft(now, n.t) <= 15) return null
+        if (HomeWidgets.prayedToday(ctx)[prev.key] == true) return null
+        return prev to since
+    }
+
+    /** «من 12 دقيقة» / «من دلوقتي». */
+    private fun sinceText(m: Int) = if (m < 1) "دلوقتي" else "من " + HomeArt.longLeft(m)
+
     // 1 · الصلاة الجاية (2×2): the living sky of this very minute
     fun next(ctx: Context, c: Canvas, w: Float, h: Float, d: HomeArt.Data?, now: Long) {
         val info = d?.let { nextInfo(it, now) } ?: return empty(ctx, c, w, h)
         val (n, left, _) = info
+        val pend = pending(ctx, d, now)
         c.save(); HomeArt.clipCard(c, w, h)
         // the app's painting of this hour (or the owner's pick); the drawn sky only if it can't load
         HomeArt.painting(ctx, d, now)?.let { (bmp, crest) -> HomeArt.drawPainting(c, w, h, bmp, crest, h * 0.8f) } ?: HomeArt.look(d.dayOf(now), now).let { l ->
@@ -293,6 +323,16 @@ object Draw {
         HomeArt.grain(c, w, h)
         c.restore()
         HomeArt.edge(c, w, h)
+        if (pend != null) {
+            // its time has come and it isn't marked: how long ago the adhan was, and what comes next
+            val (p0, since) = pend
+            HomeArt.line(c, "حان وقت", w - P, P + 11f, HomeArt.paint(ctx, 11.5f, CANDLE))
+            HomeArt.line(c, p0.label, w - P, P + 41f, HomeArt.paint(ctx, 24f, PEARL), maxW = w - 2 * P)
+            HomeArt.line(c, "أذّن " + sinceText(since), w - P, P + 60f, HomeArt.paint(ctx, 12f, CANDLE), maxW = w - 2 * P)
+            HomeArt.line(c, "${n.label} ${HomeArt.clock(n.t)} ${HomeArt.ampm(n.t)}", w - P, h - P - 18f, HomeArt.paint(ctx, 12f, T2), maxW = w - 2 * P)
+            HomeArt.line(c, "صلّيت؟ علّم من سكينة", w - P, h - P, HomeArt.paint(ctx, 11f, T3), maxW = w - 2 * P)
+            return
+        }
         HomeArt.line(c, "الصلاة الجاية", w - P, P + 11f, HomeArt.paint(ctx, 11.5f, LILAC))
         HomeArt.line(c, n.label, w - P, P + 41f, HomeArt.paint(ctx, 24f, PEARL), maxW = w - 2 * P)
         // the prayer's time is what people look for: it's the big number; the countdown is the small line
@@ -344,12 +384,15 @@ object Draw {
             HomeArt.line(c, "افتح سكينة مرة", w - P, h / 2 + 7f, shadow(HomeArt.paint(ctx, 18f, PEARL)) as android.text.TextPaint)
             return
         }
-        val (n, left, _) = info
+        val (n0, left0, _) = info
+        val pend = pending(ctx, d, now)
+        val n = pend?.first ?: n0
         val day = d.dayOf(now)!!
         val name = shadow(HomeArt.paint(ctx, 21f, PEARL)) as android.text.TextPaint
         val cy = h / 2
         HomeArt.line(c, n.label, w - P, cy + 2f, name)
-        HomeArt.line(c, "بعد " + HomeArt.shortLeft(left), w - P - name.measureText(n.label) - 7f, cy + 2f, shadow(HomeArt.paint(ctx, 21f, 0xFFFFD3A8.toInt())) as android.text.TextPaint)
+        val rel = if (pend != null) "أذّن " + (if (pend.second < 1) "دلوقتي" else "من " + HomeArt.shortLeft(pend.second)) else "بعد " + HomeArt.shortLeft(left0)
+        HomeArt.line(c, rel, w - P - name.measureText(n.label) - 7f, cy + 2f, shadow(HomeArt.paint(ctx, 21f, 0xFFFFD3A8.toInt())) as android.text.TextPaint)
         HomeArt.line(c, "${day.weekday} · ${day.hDay} ${day.hMonth}", w - P, cy + 22f, shadow(HomeArt.paint(ctx, 12f, a(Color.WHITE, 0.86f))) as android.text.TextPaint)
         HomeArt.line(c, HomeArt.clock(n.t), P, cy + 13f, shadow(HomeArt.paint(ctx, 36f, PEARL, 300)) as android.text.TextPaint, Paint.Align.LEFT)
     }
@@ -357,7 +400,11 @@ object Draw {
     // 4 · الخمس صلوات (4×1)
     fun five(ctx: Context, c: Canvas, w: Float, h: Float, d: HomeArt.Data?, now: Long) {
         val info = d?.let { nextInfo(it, now) } ?: return empty(ctx, c, w, h)
-        val (n, left, _) = info
+        val (n0, left0, _) = info
+        // a prayer whose time came and isn't marked keeps the light (with how long ago it was called)
+        val pend = pending(ctx, d, now)
+        val n = pend?.first ?: n0
+        val left = left0
         // the day whose five prayers to show: the next prayer's day
         val day = d.days.firstOrNull { dd -> dd.prayers.any { it.t == n.t } } ?: d.dayOf(now)!!
         HomeArt.card(c, w, h)
@@ -376,7 +423,7 @@ object Draw {
                 c.save(); c.clipRect(r)
                 HomeArt.line(c, p.label, cx, h / 2 - 12f, HomeArt.paint(ctx, 12f, CANDLE), Paint.Align.CENTER)
                 HomeArt.line(c, HomeArt.clock(p.t), cx, h / 2 + 9f, HomeArt.paint(ctx, 20f, CANDLE), Paint.Align.CENTER)
-                HomeArt.line(c, "بعد " + HomeArt.shortLeft(left), cx, h / 2 + 25f, HomeArt.paint(ctx, 11f, T2), Paint.Align.CENTER)
+                HomeArt.line(c, if (pend != null) (if (pend.second < 1) "دلوقتي" else "من " + HomeArt.shortLeft(pend.second)) else "بعد " + HomeArt.shortLeft(left), cx, h / 2 + 25f, HomeArt.paint(ctx, 11f, T2), Paint.Align.CENTER)
                 c.restore()
             } else {
                 HomeArt.line(c, p.label, cx, h / 2 - 6f, HomeArt.paint(ctx, 12f, T3), Paint.Align.CENTER)
@@ -464,7 +511,9 @@ object Draw {
     // 6 · اليوم · الكبير (4×4)
     fun today(ctx: Context, c: Canvas, w: Float, h: Float, d: HomeArt.Data?, now: Long) {
         val info = d?.let { nextInfo(it, now) } ?: return empty(ctx, c, w, h)
-        val (n, left, _) = info
+        val (n0, left, _) = info
+        val pend = pending(ctx, d, now)
+        val n = pend?.first ?: n0
         val day = d.days.firstOrNull { dd -> dd.prayers.any { it.t == n.t } } ?: d.dayOf(now)!!
         val today = d.dayOf(now)!!
         val listTop = h * 0.5f
@@ -478,17 +527,17 @@ object Draw {
         HomeArt.grain(c, w, h)
         c.restore()
         HomeArt.edge(c, w, h)
-        HomeArt.line(c, "الصلاة الجاية", w - P, P + 11f, HomeArt.paint(ctx, 11.5f, LILAC))
+        HomeArt.line(c, if (pend != null) "حان وقت" else "الصلاة الجاية", w - P, P + 11f, HomeArt.paint(ctx, 11.5f, if (pend != null) CANDLE else LILAC))
         HomeArt.line(c, "${today.hDay} ${today.hMonth}", P, P + 11f, HomeArt.paint(ctx, 11.5f, T2), Paint.Align.LEFT)
         HomeArt.line(c, n.label, w - P, P + 52f, HomeArt.paint(ctx, 30f, PEARL))
         val sub = HomeArt.paint(ctx, 15f, T2)
-        val lead = "بعد "
+        val lead = if (pend != null) "أذّن " else "بعد "
         HomeArt.line(c, lead, w - P, P + 82f, sub)
         val cn = HomeArt.paint(ctx, 22f, CANDLE, 300)
-        val numTxt = HomeArt.longLeft(left)
+        val numTxt = if (pend != null) sinceText(pend.second) else HomeArt.longLeft(left)
         val x1 = w - P - sub.measureText(lead)
         HomeArt.line(c, numTxt, x1, P + 82f, cn, maxW = x1 - P)
-        HomeArt.line(c, "الأذان " + HomeArt.clock(n.t) + " " + HomeArt.ampm(n.t), w - P, P + 106f, sub)
+        HomeArt.line(c, if (pend != null) "${n0.label} " + HomeArt.clock(n0.t) + " " + HomeArt.ampm(n0.t) + " · صلّيت؟ علّم من سكينة" else "الأذان " + HomeArt.clock(n.t) + " " + HomeArt.ampm(n.t), w - P, P + 106f, sub, maxW = w - 2 * P)
         // the day's six times
         val rows = day.prayers
         val rh = min(31f, (h - listTop - 16f) / rows.size)
@@ -516,6 +565,24 @@ object Draw {
         }
     }
 
+    private fun streakLabel(d: HomeArt.Data?, key: String, now: Long): String {
+        val streak = d?.o?.optJSONObject(key) ?: return ""
+        val day = streak.optString("day")
+        val yesterday = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            add(java.util.Calendar.DAY_OF_YEAR, -1)
+        }
+        if (day != HomeArt.dayKey(now) && day != HomeArt.dayKey(yesterday.timeInMillis)) return ""
+        val count = streak.optInt("count")
+        return when (count) {
+            0 -> ""
+            1 -> "يوم متتابع"
+            2 -> "يومان متتابعان"
+            in 3..10 -> "$count أيام متتابعة"
+            else -> "$count يومًا متتابعًا"
+        }
+    }
+
     // 7 · ذكر الوقت (4×2): tap to count, the title opens the chapter
     fun dhikr(ctx: Context, c: Canvas, w: Float, h: Float, d: HomeArt.Data?, now: Long, st: android.content.SharedPreferences) {
         val ch = dhikrChapter(d, now)
@@ -527,13 +594,15 @@ object Draw {
         val pw = tp.measureText(title) + 22f
         HomeArt.pill(c, RectF(w - P - pw, P - 2f, w - P, P + 20f), a(LILAC, 0.26f), a(LILAC, 0.10f), a(LILAC, 0.40f))
         HomeArt.line(c, title, w - P - 11f, P + 13f, tp)
+        val streak = streakLabel(d, "adhkarStreak", now)
+        HomeArt.line(c, streak, P, P + 13f, HomeArt.paint(ctx, 10f, T2), Paint.Align.LEFT, maxW = max(0f, w - 2 * P - pw - 6f))
         val (idx, n) = st.getString("dhikr_${ch}_${HomeArt.dayKey(now)}", "0:0")!!.split(":").let { it[0].toInt() to it[1].toInt() }
         if (idx >= items.length()) {
             HomeArt.line(c, "تمّت ✓", w - P, h / 2 + 10f, HomeArt.paint(ctx, 26f, PEARL, 300))
             HomeArt.line(c, "تقبّل الله · المس العنوان عشان تقراها تاني", w - P, h / 2 + 32f, HomeArt.paint(ctx, 11.5f, T3), maxW = w - 2 * P)
             return
         }
-        HomeArt.line(c, "${idx + 1} من ${items.length()}", P, P + 13f, HomeArt.paint(ctx, 11.5f, T3), Paint.Align.LEFT)
+        if (streak.isEmpty()) HomeArt.line(c, "${idx + 1} من ${items.length()}", P, P + 13f, HomeArt.paint(ctx, 11.5f, T3), Paint.Align.LEFT)
         val it = items.getJSONArray(idx)
         val text = it.optString(0); val count = it.optInt(1, 1); val source = it.optString(2)
         // the dhikr in the mushaf hand: as large as fits, never cut mid-word (long ones end with …)
@@ -574,6 +643,42 @@ object Draw {
     }
 
     // 9 · وِردك (4×2): straight back to the exact ayah
+    /** Today's «آية اليوم» from the app's week of picks. */
+    fun ayahOf(d: HomeArt.Data?, now: Long): JSONObject? {
+        val arr = d?.o?.optJSONArray("ayat") ?: return null
+        val k = HomeArt.dayKey(now)
+        var last: JSONObject? = null
+        for (i in 0 until arr.length()) { val y = arr.getJSONObject(i); if (y.optString("d") == k) return y; if (y.optString("d") < k) last = y }
+        return last ?: arr.optJSONObject(0)
+    }
+
+    // 11 · آية اليوم (4×2): the day's ayah in the mushaf hand, on the hour's own painting
+    fun ayah(ctx: Context, c: Canvas, w: Float, h: Float, d: HomeArt.Data?, now: Long) {
+        val y = ayahOf(d, now) ?: return empty(ctx, c, w, h)
+        HomeArt.card(c, w, h)
+        c.save(); HomeArt.clipCard(c, w, h)
+        HomeArt.painting(ctx, d, now)?.let { (bmp, crest) -> HomeArt.drawPainting(c, w, h, bmp, crest, h * 0.9f) }
+        c.drawRect(0f, 0f, w, h, Paint().apply { color = a(HomeArt.NIGHT, 0.62f) })
+        HomeArt.glow(c, w / 2, h * 0.15f, w * 0.5f, CANDLE, 0.10f)
+        HomeArt.grain(c, w, h, 8)
+        c.restore()
+        HomeArt.edge(c, w, h)
+        HomeArt.line(c, "آية اليوم", w - P, P + 11f, HomeArt.paint(ctx, 11.5f, LILAC))
+        // the ayah, centred, as large as the card allows (three lines at most)
+        val text = "﴿" + y.optString("text") + "﴾"
+        val top = P + 24f
+        val room = h - top - P - 22f
+        var size = 24f
+        var lay: android.text.StaticLayout
+        while (true) {
+            lay = HomeArt.layout(text, w - 2 * P, HomeArt.paint(ctx, size, PEARL, face = HomeArt.hafs(ctx)), 3, 1f, Layout.Alignment.ALIGN_CENTER)
+            if (lay.height <= room && lay.lineCount <= 3 || size <= 15f) break
+            size -= 1.5f
+        }
+        c.save(); c.translate(P, top + (room - lay.height) / 2); lay.draw(c); c.restore()
+        HomeArt.line(c, "${y.optString("name")} · ${y.optInt("a")}", w / 2, h - P, HomeArt.paint(ctx, 11.5f, CANDLE), Paint.Align.CENTER)
+    }
+
     fun wird(ctx: Context, c: Canvas, w: Float, h: Float, d: HomeArt.Data?) {
         HomeArt.card(c, w, h)
         c.save(); HomeArt.clipCard(c, w, h)
@@ -589,6 +694,8 @@ object Draw {
             return
         }
         HomeArt.line(c, "كمّل من مكان ما وقفت", w - P, P + 11f, HomeArt.paint(ctx, 11.5f, LILAC))
+        val streak = streakLabel(d, "quranStreak", System.currentTimeMillis())
+        HomeArt.line(c, streak, P, P + 11f, HomeArt.paint(ctx, 10f, T2), Paint.Align.LEFT, maxW = max(0f, w / 2 - P))
         val nameP = HomeArt.paint(ctx, 20f, PEARL)
         val name = "سورة " + r.optString("name")
         HomeArt.line(c, name, w - P, P + 40f, nameP)
@@ -608,7 +715,7 @@ object Draw {
         if (k != null) {
             HomeArt.line(c, "الختمة · الجزء ${k.optInt("juz")}", w - P, h - P - 12f, small)
             val leftToday = k.optInt("left")
-            HomeArt.line(c, if (leftToday <= 0) "خلّصت ورد النهارده ✓" else "فاضل $leftToday ${if (leftToday in 3..10) "صفحات" else "صفحة"} النهارده", P, h - P - 12f, small, Paint.Align.LEFT)
+            HomeArt.line(c, if (leftToday <= 0) "خلّصت ورد النهارده ✓" else "فاضل ${when (leftToday) { 1 -> "صفحة"; 2 -> "صفحتين"; in 3..10 -> "$leftToday صفحات"; else -> "$leftToday صفحة" }} النهارده", P, h - P - 12f, small, Paint.Align.LEFT)
             HomeArt.bar(c, P, w - P, h - P - 1f, k.optDouble("pct", 0.0).toFloat(), LILAC)
         } else {
             HomeArt.line(c, "الجزء ${r.optInt("juz")}", w - P, h - P, small)

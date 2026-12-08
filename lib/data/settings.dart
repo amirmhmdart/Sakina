@@ -48,6 +48,7 @@ class Settings extends ChangeNotifier {
   Settings._();
   static final Settings I = Settings._();
   static const _key = 'sakina.settings.v1';
+  static const _retiredAdhanVoices = {'adhan_hassan_ii', 'adhan_muhammad_jazi_abdullah'};
 
   // onboarding / profile
   bool onboarded = false;
@@ -82,20 +83,42 @@ class Settings extends ChangeNotifier {
   String adhanVoice = 'adhan_alafasy';
   String fajrVoice = 'fajr_makkah';
   bool vibrate = true;
+  int vibePattern = 0; // the adhan's pulse: 0 «نبضة التكبير», 1 calm, 2 strong (the watch follows)
+  int vibeAt = 0; // when it was last chosen here, so the newer choice wins between phone and watch
+  bool adjustAdhanByVolume = false;
   bool stopByVolume = true, stopByFlip = true, stopByShake = false; // ways to stop the adhan without opening anything
   double adhanVolume = 0.8; // Sakina's own adhan volume (0..1); -1 = follow the phone's alarm volume
-  bool adhanLoud = true; // the adhan sounds even in silent mode and Do Not Disturb
+  bool adhanLoud = false; // the adhan sounds even in silent mode and Do Not Disturb
+  bool adhanMedia = false; // the adhan on the media stream (the volume keys reach it with the phone locked) instead of the alarm's
   int adhanStream = 0; // 0 alarm, 1 notification, 2 media (AlMosaly's "sound pattern")
-  bool morningReminder = true;
-  bool eveningReminder = true;
-  bool kahfReminder = true;
-  bool wirdReminder = true; // the khatma's daily wird, if a plan is running
-  bool occasionReminder = true; // Arafah, Ashura, Ramadan, the white days…
-  bool fridayHour = true; // the last hour of Friday, before maghrib
+  bool morningReminder = false;
+  bool eveningReminder = false;
+  bool kahfReminder = false;
+  bool wirdReminder = false; // the khatma's daily wird, if a plan is running
+  bool occasionReminder = false; // Arafah, Ashura, Ramadan, the white days…
+  bool fridayHour = false; // the last hour of Friday, before maghrib (opt-in from 1.0.8: fewer notifications)
+  bool salawatTenTarget = false;
+  bool salawatDaily = false; // a salawat reminder once a day
+  bool salawatFriday = false; // and twice on Friday («أكثروا عليّ من الصلاة يوم الجمعة»)
+  bool fajrWakeBeforeSunrise = false;
+  bool fajrWakeBeforeAdhan = false;
+  int duhaReminder = 0;
+  bool fajrWakeAdhan = false;
+  int fajrWake = 0; // «منبّه الفجر»: minutes after the fajr adhan (0 = off)
+  int postAdhanDuaMode = 2;
+  String? postAdhanVoice;
+  List<CustomVoice> postAdhanVoices = [];
+  List<CustomVoice> ruqyahVoices = [];
+  CustomVoice? get selectedPostAdhanVoice =>
+      postAdhanVoices.where((voice) => voice.id == postAdhanVoice).firstOrNull;
+  bool get playPostAdhanDua => postAdhanDuaMode == 0;
+  int adhanLead = 0; // «مهلة قبل الأذان»: a soft bell and these seconds before the adhan starts (0 = off)
   int quietFrom = 23 * 60; // minutes after midnight; nothing but the adhan from here until Fajr
   int dailyCap = 4; // reminders a day at most (the adhan is never counted)
-  bool openChime = true; // a soft chime when the app opens
+  bool openChime = false; // a soft chime when the app opens
+  bool floatOn = false; // «السبحة العائمة» over other apps (FloatOrb.kt)
   bool accountPitched = false; // the welcome + account page was shown once
+  Set<String> quranDays = {}, adhkarDays = {};
   Map<String, String> adhkarDone = {}; // 'morning' / 'evening' → the day they were read
   String muteUntil = ''; // ISO time; adhan alerts are silent until then
   bool ongoingNext = false; // persistent notification with the countdown to the next prayer
@@ -105,12 +128,18 @@ class Settings extends ChangeNotifier {
   bool adhkarDayLight = false; // morning adhkar on a light, paper-like page
   bool adhkarNightDark = false; // evening adhkar on a deeper, near-black page
   bool endReminder = false; // a quarter of an hour before a prayer's time ends, if not prayed yet
+  bool prayedAsk = false; // opt-in from 1.0.8 (existing users keep their choice); // «صلّيت؟» a quarter of an hour after the iqama (twice at most), and the night's recap
   bool sunriseAlert = false; // a soft alert at sunrise (Fajr's time is over)
+  bool sunriseOnWatch = false;
+  bool get phoneSunriseAlert => sunriseAlert && !sunriseOnWatch;
+  bool get watchSunriseAlert => sunriseAlert && sunriseOnWatch;
+  bool nahyChip = true; // «وقت نهي» on Today during the three times prayer is forbidden
   String? preSound; // a sound file of the user's for «قبل الأذان» (null: Sakina's bell)
   String preSoundName = '';
   bool fajrChallenge = false; // the Fajr adhan stops only after solving a small sum
   bool shortSpoken = false; // «أذان قصير» says «حان الآن موعد أذان …» instead of two takbirs
   bool mushafLight = false; // the mushaf on a light (paper) page
+  bool mushafVertical = false; // pages scroll up and down in one stream instead of turning sideways
   double dim = 0; // «تعتيم الخلفية»: a soft dark veil with grain over the painting, under the glass (0–0.6)
   double quranScale = 1; // «حجم الخط» of the Qur'an, the same in pages and in the long scroll (1 = as printed)
   bool mushafOffered = false; // the Qur'an tab offered the whole-mushaf download once
@@ -152,9 +181,13 @@ class Settings extends ChangeNotifier {
 
   // worship tracking
   Map<String, bool> prayedToday = {};
+  Map<String, Map<String, bool>> prayerHistory = {};
   String prayedDay = '';
   List<int> qada = [0, 0, 0, 0, 0];
   int tasbihTotal = 0;
+  List<Map<String, dynamic>> tasbihMine = []; // the tasbih's own phrases: {'t': text, 'n': round}
+  bool prayerFloatOn = false;
+  Set<String> favouriteDuas = {};
   Set<String> favourites = {'أذكار الصباح'};
   Set<String> ayahBookmarks = {}; // "surah:ayah"
 
@@ -193,24 +226,56 @@ class Settings extends ChangeNotifier {
       if (a != null) alerts = a.map((k, v) => MapEntry(k, PrayerAlert.fromJson(Map<String, dynamic>.from(v))));
       adhanVoice = j['voice2'] ?? adhanVoice;
       fajrVoice = j['fajrVoice2'] ?? fajrVoice;
+      if (_retiredAdhanVoices.contains(adhanVoice)) adhanVoice = 'adhan_alafasy';
+      if (_retiredAdhanVoices.contains(fajrVoice)) fajrVoice = 'fajr_makkah';
+      for (final alert in alerts.values) {
+        if (_retiredAdhanVoices.contains(alert.voice)) alert.voice = null;
+      }
       vibrate = j['vibrate'] ?? true;
-      adhanStream = j['stream'] ?? 0;
+      vibePattern = j['vibePattern'] ?? 0;
+      vibeAt = j['vibeAt'] ?? 0;
+      adhanStream = (j['stream'] as int? ?? 0).clamp(0, 2);
       adhanVolume = (j['adhanVol'] ?? 0.8).toDouble();
       stopByVolume = j['stopVol'] ?? true;
+      adjustAdhanByVolume = !stopByVolume && (j['adjustAdhanVol'] ?? true);
       stopByFlip = j['stopFlip'] ?? true;
       stopByShake = j['stopShake'] ?? false;
-      adhanLoud = j['adhanLoud'] ?? true;
-      morningReminder = j['morning'] ?? true;
-      eveningReminder = j['evening'] ?? true;
-      kahfReminder = j['kahf'] ?? true;
-      wirdReminder = j['wird'] ?? true;
-      occasionReminder = j['occasions'] ?? true;
-      fridayHour = j['fridayHour'] ?? true;
+      adhanLoud = j['adhanLoud'] ?? false;
+      adhanMedia = j['adhanMedia'] ?? false;
+      morningReminder = j['morning'] ?? false;
+      eveningReminder = j['evening'] ?? false;
+      kahfReminder = j['kahf'] ?? false;
+      wirdReminder = j['wird'] ?? false;
+      occasionReminder = j['occasions'] ?? false;
+      fridayHour = j['fridayHour'] ?? false;
+      salawatTenTarget = j['salawatTenTarget'] ?? false;
+      salawatDaily = j['salawatDaily'] ?? false;
+      salawatFriday = j['salawatFriday'] ?? false;
+      fajrWake = j['fajrWake'] ?? 0;
+      fajrWakeBeforeSunrise = j['fajrWakeBeforeSunrise'] == true;
+      fajrWakeBeforeAdhan = j['fajrWakeBeforeAdhan'] == true;
+      final duha = j['duhaReminder'];
+      duhaReminder = duha is int && (duha == 25 || duha == 30) ? duha : 0;
+      fajrWakeAdhan = j['fajrWakeAdhan'] == true;
+      postAdhanVoice = j['postAdhanVoice'] as String?;
+      postAdhanVoices = [
+        for (final v in (j['postAdhanVoices'] as List? ?? []))
+          CustomVoice.fromJson(Map<String, dynamic>.from(v)),
+      ];
+      ruqyahVoices = [
+        for (final v in (j['ruqyahVoices'] as List? ?? []))
+          CustomVoice.fromJson(Map<String, dynamic>.from(v)),
+      ];
+      postAdhanDuaMode = (j['postAdhanDuaMode'] as int? ?? 2).clamp(0, 2);
+      adhanLead = j['adhanLead'] ?? 0;
       quietFrom = j['quietFrom'] ?? quietFrom;
       dailyCap = j['dailyCap'] ?? dailyCap;
-      openChime = j['chime'] ?? true;
+      openChime = j['chime'] ?? false;
+      floatOn = j['floatOn'] ?? false;
       accountPitched = j['pitched'] ?? false;
       adhkarDone = Map<String, String>.from(j['adhkarDone'] ?? {});
+      quranDays = Set<String>.from(j['quranDays'] ?? []);
+      adhkarDays = Set<String>.from(j['adhkarDays'] ?? adhkarDone.values);
       muteUntil = j['muteUntil'] ?? '';
       ongoingNext = j['ongoing'] ?? false;
       updateCheck = j['updates'] ?? true;
@@ -223,13 +288,17 @@ class Settings extends ChangeNotifier {
       wholeSurah = j['wholeSurah'] ?? false;
       hifz = j['hifz'] ?? false;
       mushafLight = j['mushafLight'] ?? false;
+      mushafVertical = j['mushafVertical'] ?? false;
       mushafOffered = j['mushafOffered'] ?? false;
       quranScale = (j['quranScale'] ?? 1).toDouble();
       dim = (j['dim'] ?? 0).toDouble();
       mushafTint = j['mushafTint'] ?? 0;
       fajrChallenge = j['fajrChallenge'] ?? false;
       endReminder = j['endReminder'] ?? false;
+      prayedAsk = j['prayedAsk'] ?? false;
       sunriseAlert = j['sunriseAlert'] ?? false;
+      sunriseOnWatch = j['sunriseOnWatch'] ?? false;
+      nahyChip = j['nahy'] ?? true;
       preSound = j['preSound'];
       preSoundName = j['preSoundName'] ?? '';
       myAdhkar = [for (final m in (j['myAdhkar'] as List? ?? [])) Map<String, dynamic>.from(m)];
@@ -256,10 +325,17 @@ class Settings extends ChangeNotifier {
       dhikrLine = (j['dhikrLine'] ?? 2.0).toDouble();
       showVirtue = j['showVirtue'] ?? true;
       prayedToday = Map<String, bool>.from(j['prayed'] ?? {});
+      prayerHistory = {
+        for (final entry in (j['prayerHistory'] as Map<String, dynamic>? ?? {}).entries)
+          entry.key: Map<String, bool>.from(entry.value as Map),
+      };
       prayedDay = j['prayedDay'] ?? '';
       qada = List<int>.from(j['qada'] ?? qada);
       tasbihTotal = j['tasbih'] ?? 0;
+      tasbihMine = [for (final m in (j['tasbihMine'] as List? ?? [])) Map<String, dynamic>.from(m)];
       favourites = Set<String>.from(j['favs'] ?? favourites);
+      prayerFloatOn = j['prayerFloatOn'] == true;
+      favouriteDuas = Set<String>.from(j['favouriteDuas'] ?? const []);
       ayahBookmarks = Set<String>.from(j['ayahBm'] ?? []);
     } catch (_) {}
     _rollDay();
@@ -275,6 +351,9 @@ class Settings extends ChangeNotifier {
       } else if (prayedDay.isNotEmpty) {
         streak = 0;
       }
+      if (prayedDay.isNotEmpty && prayedToday.isNotEmpty) {
+        prayerHistory[prayedDay] = prayedToday;
+      }
       prayedDay = today;
       prayedToday = {};
     }
@@ -283,9 +362,41 @@ class Settings extends ChangeNotifier {
   /// Called after a prayer is marked, so the watch hears about it (set in main.dart).
   static void Function()? onPrayed;
 
-  void markPrayed(String p, bool v) {
-    final was = prayedToday[p] ?? false;
-    prayedToday[p] = v;
+  String adhanVoiceFor(Prayer prayer) => alerts[prayer.name]?.voice ??
+      (prayer == Prayer.fajr ? fajrVoice : adhanVoice);
+
+  void useFullAdhan(String id, {Prayer? prayer}) {
+    if (prayer != null) {
+      alerts[prayer.name]!
+        ..voice = id
+        ..mode = 3;
+      return;
+    }
+    adhanVoice = fajrVoice = id;
+    for (final alert in alerts.values) {
+      alert
+        ..voice = null
+        ..mode = 3;
+    }
+  }
+
+  bool prayedOn(String prayer, DateTime date) {
+    _rollDay();
+    final key = dayKey(date);
+    return (key == prayedDay ? prayedToday : prayerHistory[key])?[prayer] == true;
+  }
+
+  void markPrayed(String p, bool v, {DateTime? date}) {
+    _rollDay();
+    final key = dayKey(date);
+    if (key.compareTo(prayedDay) > 0) return;
+    final record = key == prayedDay ? prayedToday : prayerHistory.putIfAbsent(key, () => {});
+    final was = record[p] ?? false;
+    if (v) {
+      record[p] = true;
+    } else {
+      record.remove(p);
+    }
     if (v && !was) totalPrayed++;
     if (!v && was && totalPrayed > 0) totalPrayed--;
     save().then((_) => onPrayed?.call());
@@ -297,7 +408,26 @@ class Settings extends ChangeNotifier {
   bool adhkarRead(String which) => adhkarDone[which] == dayKey();
   void markAdhkar(String which) {
     adhkarDone[which] = dayKey();
+    adhkarDays.add(dayKey());
     save();
+  }
+
+  void markQuranReading() {
+    if (quranDays.add(dayKey())) save();
+  }
+
+  static Map<String, Object> readingStreak(Set<String> days, DateTime now) {
+    var day = DateTime(now.year, now.month, now.day);
+    if (!days.contains(dayKey(day))) {
+      day = DateTime(day.year, day.month, day.day - 1);
+    }
+    final last = dayKey(day);
+    var count = 0;
+    while (days.contains(dayKey(day))) {
+      count++;
+      day = DateTime(day.year, day.month, day.day - 1);
+    }
+    return {'day': last, 'count': count};
   }
 
   /// Forget the in-memory copy and read what other isolates (notification buttons, the watch) wrote.
@@ -336,23 +466,43 @@ class Settings extends ChangeNotifier {
           'voice2': adhanVoice,
           'fajrVoice2': fajrVoice,
           'vibrate': vibrate,
+          'vibePattern': vibePattern,
+          'vibeAt': vibeAt,
           'stream': adhanStream,
           'adhanVol': adhanVolume,
           'stopVol': stopByVolume,
+          'adjustAdhanVol': adjustAdhanByVolume,
           'stopFlip': stopByFlip,
           'stopShake': stopByShake,
           'adhanLoud': adhanLoud,
+          'adhanMedia': adhanMedia,
           'morning': morningReminder,
           'evening': eveningReminder,
           'kahf': kahfReminder,
           'wird': wirdReminder,
           'occasions': occasionReminder,
           'fridayHour': fridayHour,
+          'salawatTenTarget': salawatTenTarget,
+          'salawatDaily': salawatDaily,
+          'salawatFriday': salawatFriday,
+          'fajrWake': fajrWake,
+          'fajrWakeBeforeSunrise': fajrWakeBeforeSunrise,
+          'fajrWakeBeforeAdhan': fajrWakeBeforeAdhan,
+          'duhaReminder': duhaReminder,
+          'fajrWakeAdhan': fajrWakeAdhan,
+          'postAdhanDuaMode': postAdhanDuaMode,
+          'postAdhanVoice': postAdhanVoice,
+          'postAdhanVoices': [for (final v in postAdhanVoices) v.toJson()],
+          'ruqyahVoices': [for (final v in ruqyahVoices) v.toJson()],
+          'adhanLead': adhanLead,
           'quietFrom': quietFrom,
           'dailyCap': dailyCap,
           'chime': openChime,
+          'floatOn': floatOn,
           'pitched': accountPitched,
           'adhkarDone': adhkarDone,
+          'quranDays': quranDays.toList(),
+          'adhkarDays': adhkarDays.toList(),
           'muteUntil': muteUntil,
           'ongoing': ongoingNext,
           'updates': updateCheck,
@@ -363,13 +513,17 @@ class Settings extends ChangeNotifier {
           'wholeSurah': wholeSurah,
           'hifz': hifz,
           'mushafLight': mushafLight,
+          'mushafVertical': mushafVertical,
           'mushafOffered': mushafOffered,
           'quranScale': quranScale,
           'dim': dim,
           'mushafTint': mushafTint,
           'fajrChallenge': fajrChallenge,
           'endReminder': endReminder,
+          'prayedAsk': prayedAsk,
           'sunriseAlert': sunriseAlert,
+          'sunriseOnWatch': sunriseOnWatch,
+          'nahy': nahyChip,
           'preSound': preSound,
           'preSoundName': preSoundName,
           'myAdhkar': myAdhkar,
@@ -396,10 +550,14 @@ class Settings extends ChangeNotifier {
           'dhikrLine': dhikrLine,
           'showVirtue': showVirtue,
           'prayed': prayedToday,
+          'prayerHistory': prayerHistory,
           'prayedDay': prayedDay,
           'qada': qada,
           'tasbih': tasbihTotal,
+          'tasbihMine': tasbihMine,
           'favs': favourites.toList(),
+          'prayerFloatOn': prayerFloatOn,
+          'favouriteDuas': favouriteDuas.toList(),
           'ayahBm': ayahBookmarks.toList(),
         }));
     notifyListeners();
@@ -438,6 +596,8 @@ const voices = [
   Voice('adhan_nafees', 'أحمد النفيس', 'الكويت'),
   Voice('adhan_zahrani', 'منصور الزهراني', 'السعودية'),
   Voice('adhan_refaat', 'محمد رفعت · أذان رمضان', 'مصر'),
+  Voice('adhan_aaqib', 'أذان عاقب عزيز', 'Wikimedia Commons'),
+  Voice('fajr_malmo', 'أذان الفجر · بسيم أزمي', 'مالمو', fajr: true),
   Voice('fajr_makkah', 'أذان الفجر · الحرم المكي', 'مكة المكرمة', fajr: true),
   Voice('fajr_madinah', 'أذان الفجر · الحرم المدني', 'المدينة المنورة', fajr: true),
   Voice('fajr_abdulbasit', 'أذان الفجر · عبد الباسط', 'مصر', fajr: true),

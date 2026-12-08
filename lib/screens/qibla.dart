@@ -10,6 +10,7 @@ import '../data/settings.dart';
 import '../theme.dart';
 import '../widgets/ico.dart';
 import 'home.dart';
+import 'settings_screen.dart';
 
 class QiblaTab extends StatefulWidget {
   const QiblaTab({super.key});
@@ -90,7 +91,19 @@ class _QiblaTabState extends State<QiblaTab> {
             : Glass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Text(heading == null ? 'البوصلة مش متاحة على الجهاز ده' : (diff > 0 ? 'لِف ناحية اليمين' : 'لِف ناحية الشمال'), style: SK.t(14))),
         const SizedBox(height: 14),
         if (accuracy == null || accuracy! >= 30) Text('لو الاتجاه مش مظبوط: حرّك الموبايل على شكل 8 كذا مرة عشان البوصلة تتظبط', style: SK.t(12, c: SK.candle)),
-        Text('ابعد الموبايل عن المغناطيس والمعادن', style: SK.t(12, c: SK.text3)),
+        Text(
+          'ابعد الهاتف عن المغناطيس والمعادن. لو المؤشر بيتذبذب، حرّك الهاتف في الهواء على شكل رقم ٨ كام مرة، وبعدها امسكه أفقي وثابت ولف ببطء لحد ما المؤشر يستقر.',
+          style: SK.t(12, c: SK.text3, h: 1.6),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        GlassButton('تغيير الموقع · ${Settings.I.city}', onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LocationSettings()));
+          if (mounted) {
+            _declination();
+            setState(() {});
+          }
+        }),
       ]),
     );
   }

@@ -3,6 +3,9 @@ package app.sakina.app
 import android.content.Context
 import android.content.Intent
 import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
@@ -68,11 +71,31 @@ object WearSync {
 }
 
 class WearListener : WearableListenerService() {
+    override fun onDataChanged(events: DataEventBuffer) {
+        for (event in events) {
+            if (event.type != DataEvent.TYPE_CHANGED || event.dataItem.uri.path?.startsWith("/sakina/watch-progress/") != true) continue
+            val data = DataMapItem.fromDataItem(event.dataItem).dataMap
+            val action = data.getString("action") ?: continue
+            val value = data.getString("value") ?: continue
+            val day = data.getString("day") ?: continue
+            val at = data.getLong("at", 0)
+            when (action) {
+                "prayed", "read_morning", "read_evening" -> Adhan.inbox(this, action, "$day:$value", at)
+                "quran_position" -> Adhan.inbox(this, action, value, at)
+            }
+        }
+    }
+
     override fun onMessageReceived(e: MessageEvent) {
         when (e.path) {
             WearSync.PRAYED -> Adhan.inbox(this, "prayed", String(e.data))
             // «إيقاف» on the watch: the phone's adhan stops too (not the Fajr challenge, which wants the sum)
-            "/sakina/stop" -> if (!AdhanService.challengeOn) stopService(android.content.Intent(this, AdhanService::class.java))
+            "/sakina/stop" -> {
+                val prayer = String(e.data)
+                if (!AdhanService.challengeOn && (prayer.isEmpty() || prayer == AdhanService.lastPrayer)) {
+                    stopService(Intent(this, AdhanService::class.java))
+                }
+            }
             WearSync.HELLO -> getSharedPreferences(Adhan.PREFS, MODE_PRIVATE).getString("wear_state", null)?.let { WearSync.send(this, it) }
         }
     }

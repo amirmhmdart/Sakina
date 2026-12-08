@@ -17,6 +17,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         private var wear: MethodChannel? = null
         private var adhanCh: MethodChannel? = null
+        /** Held so the app-open basmala is never garbage-collected (and cut) mid-word. */
+        private var basmala: MediaPlayer? = null
         /** Something (adhan buttons, the watch) left a note in the inbox: tell Flutter if it's running. */
         fun poke() {
             android.os.Handler(android.os.Looper.getMainLooper()).post { try { wear?.invokeMethod("inbox", null) } catch (_: Exception) {} }
@@ -25,10 +27,13 @@ class MainActivity : FlutterActivity() {
 
     private var pendingRoute: String? = null
 
+    private fun isPrayerAlarmRoute(route: String?): Boolean =
+        route?.startsWith("adhan:") == true || route?.startsWith("wake:") == true
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         pendingRoute = intent?.getStringExtra(Adhan.EXTRA_ROUTE)?.takeIf { it.isNotEmpty() }
         super.onCreate(savedInstanceState)
-        overLock(pendingRoute?.startsWith("adhan:") == true)
+        overLock(isPrayerAlarmRoute(pendingRoute))
         // debug builds: every widget drawn into the cache, to check them pixel by pixel
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) android.os.Handler(mainLooper).postDelayed({ HomeWidgets.shots(this) }, 6000)
         preferHighRefreshRate()
@@ -60,9 +65,11 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
     }
 
-    /** On the adhan screen (or anywhere in Sakina) a volume key stops a playing adhan, like the notification's «إيقاف». */
+    /** While Sakina is visible, route volume keys to the selected adhan action. */
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
         if ((keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) && AdhanService.playing && !AdhanService.challengeOn) {
+            val direction = if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) 1 else -1
+            if (AdhanService.adjustVolumeKey(direction)) return true
             val cfg = Adhan.config(this)
             if (cfg?.optBoolean("volStop", true) != false) {
                 sendBroadcast(Intent(this, AdhanReceiver::class.java).setAction(Adhan.ACTION_STOP))
@@ -75,7 +82,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getStringExtra(Adhan.EXTRA_ROUTE)?.startsWith("adhan:") == true) overLock(true)
+        if (isPrayerAlarmRoute(intent.getStringExtra(Adhan.EXTRA_ROUTE))) overLock(true)
         intent.getStringExtra(Adhan.EXTRA_ROUTE)?.takeIf { it.isNotEmpty() }?.let { adhanCh?.invokeMethod("route", it) }
     }
 
@@ -87,6 +94,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        TajweedPdf.register(flutterEngine.dartExecutor.binaryMessenger, cacheDir, File(filesDir, "tajweed"))
         wear = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/wear").also { ch ->
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -107,6 +115,11 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "playing" -> result.success(AdhanService.playing)
+                        "hasMotionSensor" -> result.success(
+                            getSystemService(android.hardware.SensorManager::class.java)
+                                .getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) != null
+                        )
+                        "hasPostAdhanDua" -> result.success(Adhan.postAdhanDuaResource(this) != 0)
                         // the adhan screen is done: hand the phone back to its lock screen and its sleep timer
                         "release" -> {
                             val km = getSystemService(android.app.KeyguardManager::class.java)
@@ -127,6 +140,8 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "quiet" -> { PrayerQuiet.schedule(this, call.argument<String>("json") ?: "{}"); result.success(true) }
+                        "pulse" -> { Adhan.pulse(this, call.argument<Int>("which") ?: 0); result.success(true) }
+                        "asks" -> { PrayedAsk.schedule(this, call.argument<String>("json") ?: "{}"); result.success(true) }
                         "launchRoute" -> { result.success(pendingRoute); pendingRoute = null }
                         "dndGranted" -> result.success(getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted)
                         "dndAccess" -> {
@@ -141,6 +156,27 @@ class MainActivity : FlutterActivity() {
             }
         }
         // «أذكار على جنب الشاشة»: config from Dart, and the «draw over other apps» permission
+        // «السبحة العائمة» (FloatOrb.kt)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/float").also { ch ->
+            FloatOrb.call = { m -> runOnUiThread { try { ch.invokeMethod(m, null) } catch (_: Exception) {} } }
+        }.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "configure" -> { FloatOrb.configure(this, call.argument<String>("json") ?: "{}"); result.success(true) }
+                "canDraw" -> result.success(FloatOrb.canDraw(this))
+                "prayerTimer" -> { PrayerFloat.set(this, call.argument<Boolean>("enabled") == true); result.success(true) }
+                "ask" -> {
+                    try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+                    result.success(true)
+                }
+                "show" -> { FloatOrb.show(this); result.success(FloatOrb.shown) }
+                "hide" -> { FloatOrb.hide(this); FloatOrb.closedByHand(this); result.success(true) }
+                "shown" -> result.success(FloatOrb.shown)
+                "closedByHand" -> result.success(FloatOrb.closedByHand(this))
+                "drain" -> result.success(FloatOrb.drain(this))
+                "reciting" -> { FloatOrb.reciting = call.argument<Boolean>("on") == true; result.success(true) }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/side").setMethodCallHandler { call, result ->
             when (call.method) {
                 "configure" -> { SideDhikr.configure(this, call.argument<String>("json") ?: "{}"); result.success(true) }
@@ -176,6 +212,11 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sakina/files").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "versionName" -> {
+                        @Suppress("DEPRECATION")
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        result.success(info.versionName)
+                    }
                     // content:// URI for a sound file in app storage, readable by the system's notification player
                     "soundUri" -> {
                         val f = File(call.argument<String>("path")!!)
@@ -203,16 +244,22 @@ class MainActivity : FlutterActivity() {
                     // soft app-open chime, only when the ringer is on (silent / vibrate / DND stay silent)
                     "chime" -> {
                         val am = getSystemService(AUDIO_SERVICE) as AudioManager
+                        var played = false
                         if (am.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
-                            val id = resources.getIdentifier("intro_basmala", "raw", packageName)
-                            val mp = MediaPlayer()
-                            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                            resources.openRawResourceFd(id).use { fd -> mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
-                            mp.setVolume(0.55f, 0.55f)
-                            mp.setOnCompletionListener { it.release() }
-                            mp.prepare(); mp.start()
+                            try {
+                                basmala?.release()
+                                val id = resources.getIdentifier("intro_basmala", "raw", packageName)
+                                val mp = MediaPlayer()
+                                mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                                resources.openRawResourceFd(id).use { fd -> mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
+                                mp.setVolume(0.55f, 0.55f)
+                                mp.setOnCompletionListener { it.release(); if (basmala === it) basmala = null }
+                                mp.prepare(); mp.start()
+                                basmala = mp
+                                played = true
+                            } catch (_: Exception) {}
                         }
-                        result.success(true)
+                        result.success(played)
                     }
                     "widget" -> {
                         SakinaWidget.save(this, call.argument<String>("data") ?: "[]")

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
 import '../data/prayer.dart';
+import '../data/quran.dart';
 import '../data/settings.dart';
 import '../widgets/sky_scenes.dart';
 import 'notify.dart';
@@ -14,6 +16,12 @@ import 'notify.dart';
 class Wear {
   static const _ch = MethodChannel('sakina/wear');
   static bool _wired = false;
+  static Timer? _readingSync;
+
+  static void readingChanged() {
+    _readingSync?.cancel();
+    _readingSync = Timer(const Duration(seconds: 1), sync);
+  }
 
   /// Lets the native side tell us the watch sent something while the app is open.
   static void listen(void Function() changed) {
@@ -30,6 +38,7 @@ class Wear {
 
   static Map<String, dynamic> state() {
     final s = Settings.I;
+    final bookmark = ReadMark.notifier.value;
     return {
       'v': 1,
       'city': s.city,
@@ -49,8 +58,21 @@ class Wear {
       // pre-adhan, iqama and the day's reminders: the watch shows them itself, on time, even away from the phone
       if (Notify.watchPlanned) 'items': Notify.watchItems,
       'vibrate': s.vibrate,
+      // the latest phone features on the wrist: the «وقت نهي» chip, the sunrise bell, and «ذكر من عندك» in the tasbih
+      'nahy': s.nahyChip,
+      'sunriseAlert': s.watchSunriseAlert,
+      'endReminder': s.endReminder,
+      'sunriseManagedByPhone': true,
+      'tasbihMine': s.tasbihMine,
+      if (s.vibeAt > 0) 'pulse': s.vibePattern,
+      if (s.vibeAt > 0) 'pulseAt': s.vibeAt,
       'day': Settings.dayKey(),
       'prayed': s.prayedToday,
+      'progressProtocol': 1,
+      'adhkarRead': {for (final kind in ['morning', 'evening']) kind: s.adhkarRead(kind)},
+      'kahfReminder': s.kahfReminder,
+      'fridayHour': s.fridayHour,
+      if (bookmark != null) 'quranPosition': '${bookmark.s}:${bookmark.a}:${bookmark.at.millisecondsSinceEpoch}',
       'upcoming': [for (final e in Notify.upcoming(30)) {'p': e.$1.name, 'n': prayerLabel(e.$1, e.$2), 't': e.$2.millisecondsSinceEpoch}],
       'qibla': PrayerEngine.qibla(),
       // the same sky on the wrist: the family fixed on the phone (-1 follows the time; «سمايا» → its Today painting's family)

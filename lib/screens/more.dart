@@ -10,16 +10,12 @@ import '../widgets/backdrop.dart';
 import '../widgets/ico.dart';
 import '../widgets/quran_text.dart';
 import '../widgets/living_bg.dart';
-import 'about.dart';
-import 'adhan_voices.dart';
 import 'features.dart';
-import 'hisn.dart';
 import 'home.dart';
+import 'nearby_mosques.dart';
 import 'profile.dart';
 import 'quran_screens.dart';
 import 'settings_screen.dart';
-import 'whats_new.dart';
-import '../services/updates.dart' show kPlayStore;
 
 class MoreTab extends StatefulWidget {
   const MoreTab({super.key});
@@ -27,109 +23,36 @@ class MoreTab extends StatefulWidget {
   State<MoreTab> createState() => _MoreTabState();
 }
 
-/// More: three things up front (khatma with today's wird, saved ayat, qada), then calm lists.
-class _MoreTabState extends State<MoreTab> with TabRevisit {
-  @override
-  void onRevisit() => _load();
-
-  KhatmaPlan? plan;
-  int page = 1;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    await QuranMeta.load();
-    final m = await ReadMark.load();
-    final pl = await KhatmaPlan.load();
-    final pg = m == null ? 1 : QuranMeta.pageOf(m.s, m.a);
-    await pl?.sync(pg);
-    if (mounted) {
-      setState(() {
-        plan = pl;
-        page = pg;
-      });
-    }
-  }
-
+class _MoreTabState extends State<MoreTab> {
   @override
   Widget build(BuildContext context) {
-    void push(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w)).then((_) => _load());
+    void push(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w)).then((_) {
+      if (mounted) setState(() {});
+    });
     final s = Settings.I;
-    final qada = s.qada.fold(0, (a, b) => a + b);
     final groups = [
-      ('عبادتك', [
-        ('beads', 'التسبيح', 'عدّاد حر', () => push(const TasbihScreen())),
-        ('hands', 'الدعاء', 'حسب المناسبة', () => push(const DuaScreen())),
-        ('check', 'طاعاتك', 'اليوم', () => push(const DeedsScreen())),
-        ('cal', 'الجدول الشهري', 'مواقيت الشهر', () => push(const MonthlyScreen())),
+      ('حسابي وسجلّي', [
+        ('user', 'الحساب والنسخ الاحتياطي', s.name.isEmpty ? 'حسابك' : s.name, () => push(const ProfileScreen())),
+        ('check', 'طاعاتك', 'سجلّ اليوم', () => push(const DeedsScreen())),
+        ('loop', 'قضاء الصلوات', 'الصلوات الباقية', () => push(const QadaScreen())),
       ]),
       ('خدمات', [
+        ('pin', 'المساجد القريبة', 'بحث في خرائط Google', () => push(const NearbyMosques())),
         ('car', 'المسافر', 'القصر والجمع', () => push(const TravelerScreen())),
         ('calc', 'الزكاة', 'حاسبة', () => push(const ZakatScreen())),
         ('heart', 'الصدقات', 'سجلّك', () => push(const SadaqaScreen())),
       ]),
-      ('الإعدادات', [
-        ('user', 'البروفايل', s.name.isEmpty ? 'حسابك' : s.name, () => push(const ProfileScreen())),
-        ('sound', 'أصوات الأذان', voiceTitle(s.adhanVoice), () => push(const AdhanVoicesScreen())),
-        ('bell', 'الأذان', 'والإقامة والتذكير', () => push(const AlertsSettings())),
-        ('sliders', 'الحساب', 'الطريقة والتعديل', () => push(const CalcSettings())),
-        ('pin', 'الموقع', s.city, () => push(const LocationSettings())),
-        ('star', 'التخصيص', 'الشكل والإضافات', () => push(const CustomizeSettings())),
-        if (!kPlayStore) ('download', 'التحديثات', 'دوّر على نسخة جديدة وحدّث من هنا', () => checkUpdatesNow(context)),
-        ('info', 'عن سكينة', 'المطوّر والتواصل', () => push(const AboutScreen())),
-      ]),
     ];
-    Widget tile(String icon, String title, String sub, String big, VoidCallback onTap) => Expanded(
-          child: GestureDetector(
-            onTap: onTap,
-            child: Glass(
-              radius: 22,
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Ico(icon, size: 20, color: SK.lilac), const Spacer(), Text(big, style: SK.t(22, w: FontWeight.w300))]),
-                const SizedBox(height: 10),
-                Text(title, style: SK.t(15, w: FontWeight.w500)),
-                Text(sub, style: SK.t(11.5, c: SK.text3), maxLines: 1, overflow: TextOverflow.ellipsis),
-              ]),
-            ),
-          ),
-        );
     return TabPage(
       image: 'assets/bg/isha.jpg',
       sheet: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('المزيد', style: SK.t(26, w: FontWeight.w300)),
         const SizedBox(height: 14),
-        if (plan != null)
-          KhatmaCard(plan: plan!, page: page, onTap: () => push(const KhatmaScreen()))
-        else
-          GestureDetector(
-            onTap: () => push(const KhatmaScreen()),
-            child: LilacGlass(
-              radius: 24,
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                Ico('book', size: 24, color: SK.lilacSoft),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('ابدأ ختمة', style: SK.t(18)),
-                    Text('بتمشي لوحدها مع قرايتك، ووردك كل يوم جاهز', style: SK.t(12, c: SK.lilacSoft)),
-                  ]),
-                ),
-                Ico('fwd', size: 18, color: SK.lilacSoft),
-              ]),
-            ),
-          ),
-        const SizedBox(height: 10),
-        Row(children: [
-          tile('bookmark', 'محفوظاتي', 'الآيات اللي حفظتها', arabicDigits(s.ayahBookmarks.length), () => push(const SavedAyatScreen())),
-          const SizedBox(width: 10),
-          tile('loop', 'القضاء', qada == 0 ? 'مفيش عليك قضاء' : 'صلوات فاضلة', arabicDigits(qada), () => push(const QadaScreen())),
-        ]),
+        Glass(
+          radius: 22,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: settingsLink(context, 'gear', 'الإعدادات', 'الأذان والإشعارات والمواقيت والمظهر', const SettingsHome()),
+        ),
         for (final g in groups) ...[
           Padding(padding: const EdgeInsets.fromLTRB(8, 18, 8, 8), child: Text(g.$1, style: SK.t(12, c: SK.text3))),
           Glass(
@@ -220,7 +143,7 @@ class _SavedAyatScreenState extends State<SavedAyatScreen> {
                     const SizedBox(height: 12),
                     Text('لسه مفيش آيات محفوظة', style: SK.t(16)),
                     const SizedBox(height: 4),
-                    Text('اضغط على أي آية وانت بتقرا، واختار "احفظ"', style: SK.t(12.5, c: SK.text3)),
+                    Text('اضغط على أي آية وانت بتقرا، واختار «احفظ»', style: SK.t(12.5, c: SK.text3)),
                   ]),
                 )
               : Column(children: [
@@ -262,22 +185,34 @@ class _SavedAyatScreenState extends State<SavedAyatScreen> {
 }
 
 /// Simple sub-page scaffold used by More's features.
-class FeaturePage extends StatelessWidget {
+class FeaturePage extends StatefulWidget {
   const FeaturePage({super.key, required this.title, required this.image, required this.child});
   final String title;
   final String image;
   final Widget child;
   @override
+  State<FeaturePage> createState() => _FeaturePageState();
+}
+
+class _FeaturePageState extends State<FeaturePage> {
+  final sc = ScrollController();
+
+  @override
+  void dispose() {
+    sc.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
-    final sc = ScrollController();
     return Scaffold(
       body: Stack(children: [
-        Positioned.fill(child: LivingBackground(image: image, scroll: sc, orbAt: top + 80)),
+        Positioned.fill(child: LivingBackground(image: widget.image, scroll: sc, orbAt: top + 80)),
         CustomScrollView(controller: sc, physics: const BouncingScrollPhysics(), slivers: [
           SliverToBoxAdapter(child: SizedBox(height: math.max(top + 64, Backdrop.horizonY(MediaQuery.sizeOf(context))))),
           // the same as the main pages: content floats on the painting from the one fixed line
-          SliverToBoxAdapter(child: Sheet(skyEdge: true, padding: const EdgeInsets.fromLTRB(16, 10, 16, 60), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(title, style: SK.t(26, w: FontWeight.w300)), const SizedBox(height: 12), child]))),
+          SliverToBoxAdapter(child: Sheet(skyEdge: true, padding: const EdgeInsets.fromLTRB(16, 10, 16, 60), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Text(widget.title, style: SK.t(26, w: FontWeight.w300)), const SizedBox(height: 12), widget.child]))),
           SliverFillRemaining(hasScrollBody: false, child: Container(color: const Color(0x99160C24))),
         ]),
         TopScrim(controller: sc),

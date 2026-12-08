@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sakina/data/adhkar.dart';
+import 'package:sakina/data/prayer.dart';
+import 'package:sakina/screens/today.dart' show TodayTab;
 import 'package:sakina/data/quran.dart';
 import 'package:sakina/data/settings.dart';
 import 'package:sakina/screens/about.dart';
@@ -21,6 +23,7 @@ import 'package:sakina/screens/quran_screens.dart';
 import 'package:sakina/screens/settings_screen.dart';
 import 'package:sakina/screens/tour.dart';
 import 'package:sakina/theme.dart';
+import 'package:sakina/services/updates.dart';
 import 'package:sakina/widgets/backdrop.dart';
 import 'package:sakina/widgets/live_sky.dart';
 import 'package:sakina/widgets/sky_scenes.dart';
@@ -58,6 +61,7 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues({});
     await Settings.I.load();
+    await Updates.markSeen();
     Settings.I.onboarded = true;
     Settings.I.tourSeen = true;
     // SKY=<n>: render every screen under one sky (to see the app's colours follow it)
@@ -91,7 +95,18 @@ void main() {
       }
       return const HomeShell(initial: 0);
     },
-    'c_quran': () => const HomeShell(initial: 1),
+    // five minutes before dhuhr: «وقت نهي» under the countdown, and the sunrise bell on
+    'b_today_nahy': () {
+      final d = PrayerEngine.forDate(DateTime.now()).times[Prayer.dhuhr]!;
+      TodayTab.clock = () => d.subtract(const Duration(minutes: 5));
+      Settings.I.sunriseAlert = true;
+      return const HomeShell(initial: 0);
+    },
+    'c_quran': () {
+      TodayTab.clock = DateTime.now;
+      Settings.I.sunriseAlert = false;
+      return const HomeShell(initial: 1);
+    },
     'd_adhkar': () => const HomeShell(initial: 2),
     'e_qibla': () => const HomeShell(initial: 3),
     'f_more': () => const HomeShell(initial: 4),
@@ -129,15 +144,32 @@ void main() {
     },
     'z_customize': () => const CustomizeSettings(),
     'y_tour': () => const TourScreen(),
-    'k_alerts': () => const AlertsSettings(),
+    'k_alerts': () => const AlertsSettings(section: AdhanSection.sound),
+    'k_settings_home': () => const SettingsHome(),
+    'k_adhan_overview': () => const AlertsSettings(),
+    'k_adhan_diagnosis': () => const AlertsSettings(section: AdhanSection.diagnosis),
     'l_calc': () => const CalcSettings(),
     'k2_notifytest': () => const NotifyPreviewScreen(),
     'n_falaq_qcf': () => const MushafReader(page: 604),
     'm_p418': () => const MushafReader(page: 418),
     'm_p002': () => const MushafReader(page: 2),
     'm_p001': () => const MushafReader(page: 1),
+    'j_tasbih': () => const TasbihScreen(),
+    'j_tasbih_mine': () {
+      Settings.I.tasbihMine = [
+        {'t': 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ', 'n': 100},
+      ];
+      return const TasbihScreen();
+    },
+    'o_ruqyah': () => AdhkarReader(chapter: chapters.firstWhere((c) => c.title == 'الرقية الشرعية')),
+    'm_mushaf_vertical': () {
+      Settings.I.mushafLight = false;
+      Settings.I.mushafVertical = true;
+      return const MushafReader(page: 3);
+    },
     'm_mushaf': () {
       Settings.I.mushafLight = false;
+      Settings.I.mushafVertical = false;
       return const MushafReader(page: 3);
     },
     'm_mushaf_day': () {
@@ -167,10 +199,11 @@ void main() {
       for (final p in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
         Settings.I.alerts[p]!.preMinutes = 10;
       }
-      return const AlertsSettings();
+      return const AlertsSettings(section: AdhanSection.prayers);
     },
   };
-  final sizes = {'L': const Size(412, 915), 'S': const Size(360, 740)};
+  // SIZES=P (with DPR=3): Google Play's phone screenshots, 1080×1920 (9:16; Play takes at most 2:1)
+  final sizes = Platform.environment['SIZES'] == 'P' ? {'P': const Size(360, 640)} : {'L': const Size(412, 915), 'S': const Size(360, 740)};
 
   for (final sz in sizes.entries) {
     for (final s in screens.entries) {
@@ -249,6 +282,32 @@ void main() {
           }
         }
         // Reader states: mid-scroll (bars hidden) and with an ayah tapped (action bar).
+        // the vertical mushaf half-way between two pages, so the stream shows
+        if (s.key == 'm_mushaf_vertical') {
+          final h = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+          await tester.drag(find.byType(PageView).first, Offset(0, -h * 0.45));
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          tester.takeException();
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_between_${sz.key}.png'));
+        }
+        // your own dhikr in the tasbih, picked: it counts in its own round
+        if (s.key == 'j_tasbih_mine') {
+          await tester.dragUntilVisible(find.textContaining('وَبِحَمْدِهِ'), find.byType(ListView).first, const Offset(200, 0));
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.tap(find.textContaining('وَبِحَمْدِهِ').first);
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          for (var i = 0; i < 7; i++) {
+            await tester.tapAt(Offset(sz.value.width / 2, sz.value.height * 0.6));
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          await tester.pump(const Duration(milliseconds: 400));
+          tester.takeException();
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${s.key}_picked_${sz.key}.png'));
+        }
         if (sz.key == 'L' && (s.key == 'n_araf' || s.key == 'm_mushaf')) {
           await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
           for (var i = 0; i < 3; i++) {

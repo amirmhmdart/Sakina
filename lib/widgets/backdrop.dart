@@ -314,7 +314,7 @@ class _RenderGlass extends RenderProxyBox {
         ),
     );
     context.canvas.save();
-    context.canvas.clipRect(Rect.fromLTWH(box.left, box.top, box.width, _radius.clamp(6, box.height / 2)));
+    context.canvas.clipRect(Rect.fromLTWH(box.left, box.top, box.width, (_radius < 6 ? 6.0 : _radius).clamp(0, box.height / 2)));
     context.canvas.drawRRect(
       RRect.fromRectAndRadius(box.deflate(1.6), Radius.circular(_radius)),
       Paint()

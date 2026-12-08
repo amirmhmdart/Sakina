@@ -6,7 +6,11 @@ import '../theme.dart';
 import '../widgets/ico.dart';
 import '../widgets/quran_text.dart';
 import 'home.dart';
+import 'features.dart' show KhatmaScreen;
+import 'more.dart' show SavedAyatScreen;
+import 'settings_screen.dart';
 import 'quran_reader.dart';
+import 'tajweed_guide.dart';
 
 export 'quran_reader.dart' show MushafReader, openMushaf, pickReciter;
 
@@ -80,17 +84,22 @@ class _QuranTabState extends State<QuranTab> {
   @override
   void initState() {
     super.initState();
-    Quran.load().then((v) => setState(() => all = v));
+    Quran.load().then((v) { if (mounted) setState(() => all = v); });
+    KhatmaPlan.load();
     QuranMeta.load().then((_) => mounted ? setState(() {}) : null);
     ReadMark.load();
+    StopPin.load();
     ReadMark.notifier.addListener(_onMark);
+    StopPin.notifier.addListener(_onMark);
   }
 
-  void _onMark() => mounted ? setState(() => mark = ReadMark.notifier.value) : null;
+  /// «كمّل» opens at the stop you set by hand, else where you last read.
+  void _onMark() => mounted ? setState(() => mark = StopPin.notifier.value ?? ReadMark.notifier.value) : null;
 
   @override
   void dispose() {
     ReadMark.notifier.removeListener(_onMark);
+    StopPin.notifier.removeListener(_onMark);
     super.dispose();
   }
 
@@ -104,7 +113,16 @@ class _QuranTabState extends State<QuranTab> {
     return TabPage(
       image: 'assets/bg/quran.jpg',
       sheet: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('القرآن الكريم', style: SK.t(26, w: FontWeight.w300)),
+        Row(children: [
+          Expanded(child: Text('القرآن الكريم', style: SK.t(26, w: FontWeight.w300))),
+          IconButton(tooltip: 'إعدادات القرآن', icon: const Ico('gear'), onPressed: () => openSettingsPage(context, const CustomizeSettings(section: CustomizeSection.quran))),
+        ]),
+        if (last != null && m != null && q.isEmpty) ContinueReading(surah: last, mark: m, onTap: () => openSurah(context, last.n, ayah: m.a)),
+        if (q.isEmpty && all.isNotEmpty && QuranMeta.quarters.isNotEmpty)
+          TextButton(
+            onPressed: () => openSettingsPage(context, _QuranQuarters(all)),
+            child: const Text('أرباع المصحف'),
+          ),
         const SizedBox(height: 12),
         Glass(
           radius: 14,
@@ -139,6 +157,37 @@ class _QuranTabState extends State<QuranTab> {
               ]),
             ),
           ),
+        if (q.isEmpty)
+          ValueListenableBuilder(
+            valueListenable: KhatmaPlan.notifier,
+            builder: (context, plan, _) {
+              if (plan == null || plan.completed >= KhatmaPlan.pages) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: GlassButton('افتح ورد اليوم', onTap: () async {
+                  await QuranMeta.load();
+                  final last = await ReadMark.load();
+                  final resume = last == null ? 1 : QuranMeta.pageOf(last.s, last.a);
+                  final first = plan.dayStartPage.clamp(1, KhatmaPlan.pages);
+                  if (context.mounted) {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => MushafReader(page: resume < first ? first : resume)));
+                  }
+                }),
+              );
+            },
+          ),
+        if (q.isEmpty) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: GlassButton('الختمة', onTap: () => openSettingsPage(context, const KhatmaScreen()))),
+            const SizedBox(width: 8),
+            Expanded(child: GlassButton('محفوظاتي', onTap: () => openSettingsPage(context, const SavedAyatScreen()))),
+          ]),
+        ],
+        if (q.isEmpty) ...[
+          const SizedBox(height: 8),
+          GlassButton('التجويد', onTap: () => openSettingsPage(context, const TajweedOverview())),
+        ],
         // «ابحث في القرآن»: ayat by reference (2:255, البقرة 255) or by words in them, harakat or not
         if (hits.isNotEmpty) ...[
           Padding(padding: const EdgeInsets.fromLTRB(6, 4, 6, 8), child: Text('${hits.length >= QSearch.limit ? 'أول ${arabicDigits(QSearch.limit)}' : arabicDigits(hits.length)} آية', style: SK.t(12, c: SK.text3))),
@@ -164,7 +213,6 @@ class _QuranTabState extends State<QuranTab> {
           const SizedBox(height: 12),
         ],
         const SizedBox(height: 12),
-        if (last != null && m != null && q.isEmpty) ContinueReading(surah: last, mark: m, onTap: () => openSurah(context, last.n, ayah: m.a)),
         const SizedBox(height: 12),
         Glass(
           radius: 24,
@@ -181,7 +229,7 @@ class _QuranTabState extends State<QuranTab> {
                     const SizedBox(width: 12),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                       Text(list[i].name, style: SK.t(15.5)),
-                      Text('${list[i].meccan ? 'مكية' : 'مدنية'} · ${list[i].ayat.length} آية', style: SK.t(11.5, c: SK.text3)),
+                      Text('${list[i].meccan ? 'مكية' : 'مدنية'} · ${countAr(list[i].ayat.length, 'آية', 'آيتان', 'آيات')}', style: SK.t(11.5, c: SK.text3)),
                     ])),
                   ]),
                 ),
@@ -221,7 +269,7 @@ class ContinueReading extends StatelessWidget {
           Row(children: [
             const Ico('bookmark', size: 15, color: SK.candle),
             const SizedBox(width: 6),
-            Text('كمّل من مكان ما وقفت', style: SK.t(12.5, c: SK.candle)),
+            Text(identical(StopPin.notifier.value, mark) ? 'كمّل من الوقفة اللي علّمتها' : 'كمّل من مكان ما وقفت', style: SK.t(12.5, c: SK.candle)),
             const Spacer(),
             Text(mark.ago, style: SK.t(11.5, c: SK.text3)),
           ]),
@@ -358,7 +406,7 @@ Future<void> offerMushaf(BuildContext context) async {
             Text(finished ? 'المصحف كله على موبايلك' : 'نزّل المصحف على موبايلك', textAlign: TextAlign.center, style: SK.t(20, w: FontWeight.w300)),
             const SizedBox(height: 6),
             Text(
-              running ? 'بننزّل صفحات مصحف المدينة… تقدر تقفل وهو هيكمّل لوحده' : 'بخط مصحف المدينة، ويفتح من غير نت في أي مكان. حوالي 150 ميجا مرة واحدة، والأحسن على الـ Wi-Fi',
+              running ? 'بننزّل صفحات مصحف المدينة… تقدر تقفل وهو هيكمّل لوحده' : 'بخط مصحف المدينة، ويفتح من غير نت في أي مكان. حوالي 200 ميجا مرة واحدة، والأحسن على الـ Wi-Fi',
               textAlign: TextAlign.center,
               style: SK.t(12.5, c: SK.text3, h: 1.6),
             ),
@@ -389,4 +437,25 @@ Future<void> offerMushaf(BuildContext context) async {
       },
     ),
   );
+}
+
+class _QuranQuarters extends StatelessWidget {
+  const _QuranQuarters(this.surahs);
+  final List<Surah> surahs;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('أرباع المصحف')),
+        body: ListView.builder(
+          itemCount: QuranMeta.quarters.length,
+          itemBuilder: (context, index) {
+            final (surah, ayah) = QuranMeta.quarters[index];
+            return ListTile(
+              title: Text('الحزب ${arabicDigits(index ~/ 4 + 1)} · الربع ${arabicDigits(index % 4 + 1)}'),
+              subtitle: Text('${surahs[surah - 1].name} · الآية ${arabicDigits(ayah)}'),
+              onTap: () => Navigator.pushReplacement(context, surahRoute(surah, ayah: ayah)),
+            );
+          },
+        ),
+      );
 }

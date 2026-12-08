@@ -37,8 +37,12 @@ class AdhanAlarm : BroadcastReceiver() {
             }
             REMIND -> {
                 val at = intent.getLongExtra("at", 0)
-                val k = intent.getStringExtra("k")
-                Store.items(ctx).firstOrNull { it.at == at && it.k == k }?.let { remind(ctx, it) }
+                if (at > 0L) {
+                    // One wake-up serves every reminder due at this time.
+                    for (item in Store.items(ctx)) {
+                        if (item.at == at) remind(ctx, item)
+                    }
+                }
                 arm(ctx)
             }
             TEST -> test(ctx, intent.getStringExtra("k") ?: "adhan")
@@ -50,16 +54,31 @@ class AdhanAlarm : BroadcastReceiver() {
         const val FIRE = "app.sakina.app.WATCH_ADHAN"
         const val REMIND = "app.sakina.app.WATCH_REMIND"
         const val TEST = "app.sakina.app.WATCH_TEST"
-        private const val CH = "adhan_wrist2"
+        // v3 channels: Wear OS only wakes the screen (and opens full screen) for a "noisy" notification;
+        // the v2 channels were silent and still, so the adhan and reminders never woke a sleeping watch
+        const val CH = "adhan_wrist3"
         // one channel per kind. One UI Watch refuses an app's own NOTIFICATION-usage vibration (ignored_app_ops)
         // and posts these notes SILENT, so the pulse is played as an ALARM-usage vibration (as the adhan's),
         // and only when Do Not Disturb / bedtime is off
-        private const val CH_PRE = "wrist_pre"
-        private const val CH_IQAMA = "wrist_iqama"
-        private const val CH_SOFT = "wrist_soft"
+        private const val CH_PRE = "wrist_pre2"
+        private const val CH_IQAMA = "wrist_iqama2"
+        private const val CH_SOFT = "wrist_soft2"
         const val NOTE = 77
         const val NOTE_SOFT = 78
-        private fun noteOf(k: String) = when (k) { "pre" -> 79; "iqama" -> 80; else -> NOTE_SOFT }
+        private fun noteOf(k: String) = when (k) {
+            "pre" -> 79
+            "iqama" -> 80
+            "ask" -> 81
+            "morning" -> 82
+            "evening" -> 83
+            "tasbih" -> 84
+            "sunrise" -> 85
+            "kahf" -> 86
+            "wird" -> 87
+            "fridayHour" -> 88
+            "end" -> 89
+            else -> NOTE_SOFT
+        }
         private fun pulseOf(k: String) = when (k) { "pre" -> PRE; "iqama" -> IQAMA; else -> SOFT }
         private fun channelOf(k: String) = when (k) { "pre" -> CH_PRE; "iqama" -> CH_IQAMA; else -> CH_SOFT }
 
@@ -84,6 +103,9 @@ class AdhanAlarm : BroadcastReceiver() {
         fun arm(ctx: Context) {
             val am = ctx.getSystemService(AlarmManager::class.java)
             val now = System.currentTimeMillis()
+            Store.prune(ctx)
+            // nowhere to compute for yet (first run, no phone app): nothing to ring
+            if (!Store.hasPlace(ctx)) return
             // the adhan
             val pi = { p: P? -> PendingIntent.getBroadcast(ctx, 4400, Intent(ctx, AdhanAlarm::class.java).setAction(FIRE).putExtra("p", p?.name), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
             am.cancel(pi(null))
@@ -94,25 +116,29 @@ class AdhanAlarm : BroadcastReceiver() {
                     .onFailure { runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi(next.p)) } }
             }
             // the next reminder the watch hasn't switched off
-            val ri = { i: Item? -> PendingIntent.getBroadcast(ctx, 4410, Intent(ctx, AdhanAlarm::class.java).setAction(REMIND).putExtra("at", i?.at ?: 0).putExtra("k", i?.k), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+            val ri = { i: Item? -> PendingIntent.getBroadcast(ctx, 4410, Intent(ctx, AdhanAlarm::class.java).setAction(REMIND).putExtra("at", i?.at ?: 0L), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
             am.cancel(ri(null))
             val item = Store.items(ctx).firstOrNull { it.at > now && Store.on(ctx, it.group) } ?: return
             runCatching { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.at, ri(item)) }
                 .onFailure { runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.at, ri(item)) } }
         }
 
-        private fun channels(nm: NotificationManager) {
-            // the pulses are played by Sakina itself, so the channels stay silent and still
-            nm.deleteNotificationChannel("adhan_wrist")
-            if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "الأذان", NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(false); setSound(null, null)
-            })
-            nm.deleteNotificationChannel("reminders_wrist")
-            for ((id, name) in listOf(CH_PRE to "قبل الأذان", CH_IQAMA to "الإقامة", CH_SOFT to "الأذكار والتذكيرات")) {
+        fun channels(nm: NotificationManager) {
+            for (old in listOf("adhan_wrist", "adhan_wrist2", "reminders_wrist", "wrist_pre", "wrist_iqama", "wrist_soft")) nm.deleteNotificationChannel(old)
+            // a tiny tick makes the channel "noisy" so the watch wakes and shows it; the real pulse is played by
+            // Sakina itself as an alarm vibration (One UI Watch mutes an app's own notification vibration)
+            fun make(id: String, name: String) {
                 if (nm.getNotificationChannel(id) == null) nm.createNotificationChannel(NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
-                    enableVibration(false); setSound(null, null)
+                    setSound(null, null)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 40)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 })
             }
+            make(CH, "الأذان")
+            make(CH_PRE, "قبل الأذان")
+            make(CH_IQAMA, "الإقامة")
+            make(CH_SOFT, "الأذكار والتذكيرات")
         }
 
         /**
@@ -132,6 +158,8 @@ class AdhanAlarm : BroadcastReceiver() {
                 "adhan" -> alert(ctx, next.p, test = true)
                 "pre" -> remind(ctx, Item("pre", now, "${next.label} بعد 10 دقايق", "الأذان ${clock(now + 10 * 60_000)}", null, "pre:${next.p.name}"), test = true)
                 "iqama" -> remind(ctx, Item("iqama", now, "إقامة صلاة ${next.label}", "قوموا إلى الصلاة", null, "iqama:${next.p.name}"), test = true)
+                "sunrise" -> remind(ctx, Item("sunrise", now, "تجربة تنبيه الشروق", "انتهى وقت صلاة الفجر", null, "prayer:sunrise"), test = true)
+                "tasbih" -> remind(ctx, Item("tasbih", now, "وقت التسبيح", "افتح العدّاد على الساعة", null, "tasbih"), test = true)
                 "evening" -> remind(ctx, Item("evening", now, "أذكار المساء", "قبل المغرب، دقايق مع ذكر الله", null, "adhkar:evening"), test = true)
                 else -> remind(ctx, Item("morning", now, "أذكار الصباح", "ابدأ يومك بذكر الله", null, "adhkar:morning"), test = true)
             }
@@ -145,11 +173,12 @@ class AdhanAlarm : BroadcastReceiver() {
             val slot = Store.today(ctx).firstOrNull { it.p == p }
             // muted on the phone, or a «tone» prayer: a quiet alert (no screen, no sound, a soft pulse)
             val quiet = !test && ((slot != null && Store.mutedAt(ctx, slot.at)) || Store.mode(ctx, p) < 2)
+            // the adhan: its own foreground service rings, lights the screen and plays the recording
+            if (!quiet && WristAdhan.start(ctx, p, test)) return
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val sound = !quiet && Store.on(ctx, "s_sound")
-            val open = PendingIntent.getActivity(ctx, 4402, Intent(ctx, AdhanActivity::class.java).putExtra("p", p.name).putExtra("sound", sound).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
-            val prayed = PendingIntent.getBroadcast(ctx, 4403, Intent(ctx, PrayedReceiver::class.java).putExtra("p", p.name), flags)
+            val open = PendingIntent.getActivity(ctx, 4402, Intent(ctx, AdhanActivity::class.java).putExtra("p", p.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
             val label = slot?.label ?: p.ar
+            if (!quiet && Store.on(ctx, "s_screen")) WristAdhan.lightScreen(ctx)
             val b = Notification.Builder(ctx, if (quiet) CH_SOFT else CH)
                 .setSmallIcon(R.drawable.ic_stat_sakina)
                 .setContentTitle("أذان $label")
@@ -158,8 +187,9 @@ class AdhanAlarm : BroadcastReceiver() {
                 .setColor(0xFFFFC48A.toInt())
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .addAction(Notification.Action.Builder(null, "صلّيت", prayed).build())
-            if (!quiet && Store.on(ctx, "s_screen")) b.setFullScreenIntent(open, true)
+            if (!test) PrayerReflection.forPrayer(ctx, p, slot?.at ?: System.currentTimeMillis())?.let {
+                b.setStyle(Notification.BigTextStyle().bigText(it))
+            }
             nm.notify(NOTE, b.build())
             if (quiet) { if (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) buzz(ctx, SOFT, alarm = true) }
             else buzz(ctx, adhanPulse(ctx), alarm = true)
@@ -172,14 +202,16 @@ class AdhanAlarm : BroadcastReceiver() {
                 if (!Store.on(ctx, i.group)) return
                 if (Store.alerted(ctx, "${i.k}_${i.at}")) return
                 // «صلّيت» already: no iqama or «before the time ends» for that prayer
-                if (p != null && (i.k == "iqama" || i.k == "end") && Store.prayed(ctx, p)) return
+                if (p != null && (i.k == "iqama" || i.k == "end" || i.k == "ask") && Store.prayed(ctx, p)) return
+                if ((i.k == "morning" || i.k == "evening") && Store.dhikrDone(ctx, i.k)) return
             }
             val nm = ctx.getSystemService(NotificationManager::class.java)
             channels(nm)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             // a fresh screen each time (an earlier reminder's screen used to come back instead)
-            val open = PendingIntent.getActivity(ctx, 4404 + noteOf(i.k), Intent(ctx, ReminderActivity::class.java).putExtra("at", i.at).putExtra("k", i.k)
-                .putExtra("title", i.title).putExtra("body", i.body).putExtra("big", i.big).putExtra("pl", i.payload)
+            val notificationId = noteOf(i.k)
+            val open = PendingIntent.getActivity(ctx, 4404 + notificationId, Intent(ctx, ReminderActivity::class.java).putExtra("at", i.at).putExtra("k", i.k)
+                .putExtra("notificationId", notificationId).putExtra("title", i.title).putExtra("body", i.body).putExtra("big", i.big).putExtra("pl", i.payload)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), flags)
             val b = Notification.Builder(ctx, channelOf(i.k))
                 .setSmallIcon(R.drawable.ic_stat_sakina)
@@ -189,18 +221,26 @@ class AdhanAlarm : BroadcastReceiver() {
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                // a «before the adhan» note is stale once the adhan comes; the rest keep for two hours
-                .setTimeoutAfter(if (i.k == "pre") 15 * 60_000L else 2 * 3_600_000L)
+                // Short-lived alerts describe a particular moment, not an activity to do later.
+                .setTimeoutAfter(if (i.k == "pre" || i.k == "sunrise") 15 * 60_000L else 2 * 3_600_000L)
             i.big?.let { b.setStyle(Notification.BigTextStyle().bigText(it)) }
-            // the screen lights with Sakina's own screen for it (a plain note stayed unseen on a sleeping watch)
-            if (Store.on(ctx, "s_screen")) b.setFullScreenIntent(open, true)
-            if (p != null && i.k == "iqama") {
-                val prayed = PendingIntent.getBroadcast(ctx, 4405, Intent(ctx, PrayedReceiver::class.java).putExtra("p", p.name), flags)
+            when (i.k) {
+                "morning", "evening" -> b.addAction(Notification.Action.Builder(null, "اقرأ الورد", open).build())
+                "tasbih" -> b.addAction(Notification.Action.Builder(null, "ابدأ التسبيح", open).build())
+                "kahf", "wird" -> b.addAction(Notification.Action.Builder(null, "اقرأ", open).build())
+                "fridayHour" -> b.addAction(Notification.Action.Builder(null, "الأدعية", open).build())
+            }
+            if (p != null && (i.k == "iqama" || i.k == "ask" || i.k == "end")) {
+                val prayed = PendingIntent.getBroadcast(ctx, 4500 + notificationId, Intent(ctx, PrayedReceiver::class.java)
+                    .putExtra("p", p.name).putExtra("day", i.day).putExtra("notificationId", notificationId), flags)
                 b.addAction(Notification.Action.Builder(null, "صلّيت", prayed).build())
             }
             nm.cancel(noteOf(i.k))
+            val wakeForReminder = i.k != "sunrise" &&
+                (test || nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL)
+            if (wakeForReminder && Store.on(ctx, "s_screen")) WristAdhan.lightScreen(ctx)
             nm.notify(noteOf(i.k), b.build())
-            if (test || nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) buzz(ctx, pulseOf(i.k), alarm = true)
+            if (wakeForReminder) buzz(ctx, pulseOf(i.k), alarm = true)
         }
 
         fun buzz(ctx: Context, pulse: Pair<LongArray, IntArray>, alarm: Boolean) {
@@ -224,10 +264,10 @@ class AdhanAlarm : BroadcastReceiver() {
 class PrayedReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val p = runCatching { P.valueOf(intent.getStringExtra("p") ?: "") }.getOrNull() ?: return
-        Store.mark(ctx, p, true)
+        if (intent.getStringExtra("day") == Store.today()) Store.mark(ctx, p, true)
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.cancel(AdhanAlarm.NOTE)
-        for (id in listOf(AdhanAlarm.NOTE_SOFT, 79, 80)) nm.cancel(id)
+        val id = intent.getIntExtra("notificationId", -1)
+        if (id >= 0) nm.cancel(id)
         PhoneLink.refresh(ctx)
     }
 }

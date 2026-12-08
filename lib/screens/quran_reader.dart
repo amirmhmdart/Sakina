@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +20,7 @@ import '../theme.dart';
 import '../widgets/ico.dart';
 import '../widgets/quran_text.dart';
 import 'features.dart';
+import 'settings_screen.dart';
 
 // ---------- shared ayah actions ----------
 
@@ -152,7 +154,11 @@ Future<void> showAyahMenu(BuildContext context, Surah surah, int a, {required Vo
             item('book', 'التفسير ومعاني الكلمات', () => showAyahStudy(context, surah, a)),
             item('translate', 'الترجمة', () => _show(context, 'Translation · Sahih International', _fetch(surah.n, a, 'en.sahih'), latin: true)),
             item('play', 'الاستماع من هنا · ${reciterById(st.reciter).name}', playFromHere),
-            item('bookmark', st.ayahBookmarks.contains(key) ? 'شيل من المفضلة' : 'أضف للمفضلة', () {
+            item('bookmark', StopPin.isAt(surah.n, a) ? 'شيل علامة وقفتي' : 'علّم وقفتي هنا', () async {
+              StopPin.isAt(surah.n, a) ? await StopPin.clear() : await StopPin.set(surah.n, a);
+              onChanged();
+            }),
+            item('heart', st.ayahBookmarks.contains(key) ? 'شيل من المفضلة' : 'أضف للمفضلة', () {
               st.ayahBookmarks.contains(key) ? st.ayahBookmarks.remove(key) : st.ayahBookmarks.add(key);
               st.save();
               onChanged();
@@ -433,9 +439,12 @@ class BarIcon extends StatelessWidget {
 /// The player dock: a floating plum capsule with the reciter, a hairline progress through the queue,
 /// and calm controls around one glowing lilac orb. A fade under it keeps the text from running behind.
 class ReaderPlayerBar extends StatelessWidget {
-  const ReaderPlayerBar({super.key, required this.onPlay, required this.label});
+  const ReaderPlayerBar({super.key, required this.onPlay, required this.label, this.surah, this.all = const [], this.light = false});
+  final bool light;
   final VoidCallback onPlay;
   final String label;
+  final Surah? surah;
+  final List<Surah> all;
 
   @override
   Widget build(BuildContext context) {
@@ -447,28 +456,47 @@ class ReaderPlayerBar extends StatelessWidget {
         final c = r.current;
         final rec = reciterById(r.playing ? r.reciterId : Settings.I.reciter);
         final (name, style) = splitReciter(rec.name);
+        final activeSurah = c?.$1 ?? r.whole;
+        final downloadSurah = activeSurah != null && activeSurah <= all.length ? all[activeSurah - 1] : surah;
         final progress = r.playing && r.queue.length > 1 ? (r.index + 1) / r.queue.length : 0.0;
         final sp = r.speed == r.speed.roundToDouble() ? '${r.speed.toInt()}' : '${r.speed}';
+        final ink = light ? const Color(0xFF362619) : SK.pearl;
+        final secondary = light ? const Color(0xFF665247) : SK.text2;
+        final muted = light ? const Color(0xFF736259) : SK.text3;
+        final accent = light ? const Color(0xFF804E27) : SK.candle;
+        final trim = light ? const Color(0xFF6B5042) : SK.lilac;
+        final subtle = light ? const Color(0xFF6B5042) : Colors.white;
         Widget ctl(String icon, String tip, VoidCallback? onTap, {Color? color, double size = 22}) => IconButton(
           tooltip: tip,
           onPressed: onTap,
-          icon: Ico(icon, size: size, color: onTap == null ? SK.text3.withValues(alpha: 0.4) : (color ?? SK.pearl)),
+          icon: Ico(icon, size: size, color: onTap == null ? muted.withValues(alpha: 0.4) : (color ?? ink)),
         );
         return Container(
           padding: EdgeInsets.fromLTRB(12, 26, 12, 10 + bottom),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00140B22), Color(0xF0140B22), Color(0xFF140B22)], stops: [0, 0.35, 1]),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: light
+              ? const [Color(0x00F7F0E1), Color(0xF0F7F0E1), Color(0xFFF7F0E1)]
+              : const [Color(0x00140B22), Color(0xF0140B22), Color(0xFF140B22)], stops: const [0, 0.35, 1]),
           ),
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(30),
-              gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF2A1A44), Color(0xFF1C1030)]),
-              border: Border.all(color: SK.lilac.withValues(alpha: 0.18)),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 30, offset: const Offset(0, 12))],
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: light ? const [Color(0xFFFFF8EA), Color(0xFFEFE1CA)] : const [Color(0xFF2A1A44), Color(0xFF1C1030)]),
+              border: Border.all(color: trim.withValues(alpha: 0.18)),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: light ? 0.14 : 0.5), blurRadius: 30, offset: const Offset(0, 12))],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (!r.playing && r.lastListening != null &&
+                    all.any((chapter) => chapter.n == r.lastListening!.$2))
+                  TextButton(
+                    onPressed: () {
+                      final chapter = all.firstWhere((chapter) => chapter.n == r.lastListening!.$2);
+                      r.resumeListening(chapter.ayat.length);
+                    },
+                    child: Text('كمّل الاستماع', style: SK.t(13, c: light ? accent : SK.lilac)),
+                  ),
                 // progress hairline across the top of the dock
                 ClipRRect(
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
@@ -504,15 +532,15 @@ class ReaderPlayerBar extends StatelessWidget {
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: SK.t(14, w: FontWeight.w500),
+                                style: SK.t(14, w: FontWeight.w500, c: ink),
                               ),
                               Text(
                                 r.whole != null
                                     ? 'السورة كاملة · متصلة'
-                                    : (c == null ? '$label${style == null ? '' : ' · $style'}' : 'الآية ${arabicDigits(c.$2)} · ${arabicDigits(r.index + 1)} من ${arabicDigits(r.queue.length)}'),
+                                    : (c == null ? '$label${style == null ? '' : ' · $style'}' : 'من الآية ${arabicDigits(c.$2)} · ${arabicDigits(r.index + 1)} من ${arabicDigits(r.queue.length)}'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: SK.t(11.5, c: c == null && r.whole == null ? SK.text3 : SK.candle),
+                                style: SK.t(11.5, c: c == null && r.whole == null ? muted : accent),
                               ),
                             ],
                           ),
@@ -525,14 +553,14 @@ class ReaderPlayerBar extends StatelessWidget {
                             padding: EdgeInsets.symmetric(horizontal: r.sleepOn ? 10 : 8, vertical: 5),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(999),
-                              color: r.sleepOn ? SK.candle.withValues(alpha: 0.16) : null,
-                              border: Border.all(color: r.sleepOn ? SK.candle.withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.14)),
+                              color: r.sleepOn ? accent.withValues(alpha: 0.16) : null,
+                              border: Border.all(color: r.sleepOn ? accent.withValues(alpha: 0.5) : subtle.withValues(alpha: 0.14)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Ico('moon', size: 14, color: r.sleepOn ? SK.candle : SK.text2),
-                                if (r.sleepOn) ...[const SizedBox(width: 4), Text(r.sleepMinutes != null ? '${arabicDigits(r.sleepMinutes!)}د' : 'آخر السورة', style: SK.t(11.5, c: SK.candle))],
+                                Ico('moon', size: 14, color: r.sleepOn ? accent : secondary),
+                                if (r.sleepOn) ...[const SizedBox(width: 4), Text(r.sleepMinutes != null ? '${arabicDigits(r.sleepMinutes!)}د' : 'آخر السورة', style: SK.t(11.5, c: accent))],
                               ],
                             ),
                           ),
@@ -541,14 +569,14 @@ class ReaderPlayerBar extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                            border: Border.all(color: subtle.withValues(alpha: 0.14)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('القارئ', style: SK.t(11.5, c: SK.text2)),
+                              Text('القارئ', style: SK.t(11.5, c: secondary)),
                               const SizedBox(width: 4),
-                              Ico('headphones', size: 14, color: SK.lilac),
+                              Ico('headphones', size: 14, color: trim),
                             ],
                           ),
                         ),
@@ -561,6 +589,8 @@ class ReaderPlayerBar extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
+                      if (downloadSurah != null)
+                        _RecitationDownload(key: ValueKey((rec.id, downloadSurah.n)), reciter: rec, surah: downloadSurah, light: light),
                       GestureDetector(
                         onTap: r.cycleSpeed,
                         child: Container(
@@ -569,13 +599,13 @@ class ReaderPlayerBar extends StatelessWidget {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            color: r.speed == 1 ? Colors.white.withValues(alpha: 0.06) : SK.candle.withValues(alpha: 0.16),
-                            border: Border.all(color: r.speed == 1 ? Colors.white.withValues(alpha: 0.12) : SK.candle.withValues(alpha: 0.5)),
+                            color: r.speed == 1 ? subtle.withValues(alpha: 0.06) : accent.withValues(alpha: 0.16),
+                            border: Border.all(color: r.speed == 1 ? subtle.withValues(alpha: 0.12) : accent.withValues(alpha: 0.5)),
                           ),
                           child: Text(
                             '$sp×',
                             textDirection: TextDirection.ltr,
-                            style: SK.t(12.5, w: FontWeight.w500, c: r.speed == 1 ? SK.text2 : SK.candle),
+                            style: SK.t(12.5, w: FontWeight.w500, c: r.speed == 1 ? secondary : accent),
                           ),
                         ),
                       ),
@@ -590,23 +620,23 @@ class ReaderPlayerBar extends StatelessWidget {
                             // a glass orb in lilac (no solid buttons): clear body, lit rim
                             gradient: RadialGradient(
                               center: const Alignment(-0.3, -0.4),
-                              colors: [Colors.white.withValues(alpha: 0.38), SK.lilac.withValues(alpha: 0.30), SK.lilacDeep.withValues(alpha: 0.30)],
+                              colors: light ? const [Color(0xFFFFFAF0), Color(0xFFE8D3AF), Color(0xFFD8BD95)] : [Colors.white.withValues(alpha: 0.38), SK.lilac.withValues(alpha: 0.30), SK.lilacDeep.withValues(alpha: 0.30)],
                               stops: const [0, 0.55, 1],
                             ),
                             border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 1.2),
                             boxShadow: [
                               BoxShadow(
-                                color: SK.lilac.withValues(alpha: r.playing ? 0.55 : 0.3),
+                                color: trim.withValues(alpha: light ? 0.16 : (r.playing ? 0.55 : 0.3)),
                                 blurRadius: r.playing ? 26 : 16,
                                 spreadRadius: r.playing ? 2 : 0,
                               ),
                             ],
                           ),
-                          child: Center(child: Ico(r.playing ? 'pause' : 'play', size: 24, color: SK.pearl)),
+                          child: Center(child: Ico(r.playing ? 'pause' : 'play', size: 24, color: ink)),
                         ),
                       ),
                       ctl('fwd', 'الآية اللي بعدها', r.playing ? () => r.skip(1) : null),
-                      ctl('loop', 'كرر الآية', r.toggleRepeat, color: r.repeatAyah ? SK.candle : SK.text3, size: 20),
+                      ctl('loop', 'كرر الآية', r.toggleRepeat, color: r.repeatAyah ? accent : muted, size: 20),
                     ],
                   ),
                 ),
@@ -655,9 +685,72 @@ class ReciterAvatar extends StatelessWidget {
   }
 }
 
+class _RecitationDownload extends StatefulWidget {
+  const _RecitationDownload({super.key, required this.reciter, required this.surah, this.light = false});
+  final bool light;
+  final Reciter reciter;
+  final Surah surah;
+
+  @override
+  State<_RecitationDownload> createState() => _RecitationDownloadState();
+}
+
+class _RecitationDownloadState extends State<_RecitationDownload> {
+  bool _saved = false;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    try {
+      final saved = await Recitation.isDownloaded(widget.reciter.id, widget.surah.n, widget.surah.ayat.length);
+      if (mounted) setState(() => _saved = saved);
+    } catch (_) {}
+  }
+
+  Future<void> _save() async {
+    setState(() => _progress = 0);
+    var saved = false;
+    try {
+      saved = await Recitation.downloadSurah(widget.reciter.id, widget.surah.n, widget.surah.ayat.length, (value) {
+        if (mounted && (value - (_progress ?? 0) >= .02 || value == 1)) {
+          setState(() => _progress = value);
+        }
+      });
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _progress = null;
+      _saved = saved;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(saved ? 'تلاوة ${widget.surah.name} متاحة من غير إنترنت' : 'التنزيل ماكملش. تقدر تحاول تاني.'),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: _saved ? 'متاحة من غير إنترنت' : 'نزّل تلاوة ${widget.surah.name}',
+    onPressed: _saved || _progress != null ? null : _save,
+    icon: _progress == null
+        ? Ico(_saved ? 'check' : 'download', size: 19, color: widget.light ? const Color(0xFF704C35) : (_saved ? SK.candle : SK.lilacSoft))
+        : SizedBox.square(dimension: 17, child: CircularProgressIndicator(strokeWidth: 2, value: _progress)),
+  );
+}
+
 /// Reciter picker built for a growing list: search, murattal/mujawwad filter, monograms,
 /// and switching reciter mid-recitation continues from the same ayah.
-Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
+Future<void> pickReciter(BuildContext context) async {
+  final preview = AudioPlayer();
+  String? sample;
+  Timer? previewTimer;
+  Future<void> Function()? resume;
+  try {
+    await showModalBottomSheet(
   context: context,
   backgroundColor: Colors.transparent,
   isScrollControlled: true,
@@ -674,6 +767,8 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
           if (f == 2 && st != 'مجوّد') return false;
           return true;
         }).toList();
+        final selected = list.indexWhere((r) => r.id == Settings.I.reciter);
+        if (selected > 0) list.insert(0, list.removeAt(selected));
         return DraggableScrollableSheet(
           expand: false,
           initialChildSize: 0.72,
@@ -689,7 +784,7 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
                     children: [
                       Text('اختار القارئ', style: SK.t(22, w: FontWeight.w300)),
                       const Spacer(),
-                      Text('${arabicDigits(reciters.length)} قارئ', style: SK.t(12, c: SK.text3)),
+                      Text('${arabicDigits(reciters.length)} ${reciters.length <= 10 ? 'قرّاء' : 'قارئًا'}', style: SK.t(12, c: SK.text3)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -750,7 +845,15 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
                             Settings.I.reciter = r.id;
                             Settings.I.save();
                             final rc = Recitation.I;
-                            if (rc.playing && rc.reciterId != r.id) rc.start(rc.whole != null ? [(rc.whole!, 1)] : rc.queue, r.id, from: rc.whole != null ? 0 : rc.index);
+                            if (rc.playing && rc.reciterId != r.id) {
+                              final whole = rc.whole;
+                              rc.start(
+                                whole == null ? rc.queue : [(whole, 1)],
+                                r.id,
+                                from: whole == null ? rc.index : 0,
+                                continuous: whole != null,
+                              );
+                            }
                             Navigator.pop(ctx);
                           },
                           child: Container(
@@ -770,9 +873,40 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(n, style: SK.t(15.5, w: on ? FontWeight.w500 : FontWeight.w400)),
-                                      if (st != null) Text(st, style: SK.t(12, c: SK.text3)),
+                                      Text(
+                                        [
+                                          if (st != null) st,
+                                          r.surahOnly ? 'من أول السورة فقط' : 'تشغيل من الآية المحددة',
+                                          if (r.missing.isNotEmpty) 'بعض السور بصوت قارئ بديل',
+                                        ].join(' · '),
+                                        style: SK.t(12, c: SK.text3),
+                                      ),
                                     ],
                                   ),
+                                ),
+                                IconButton(
+                                  tooltip: sample == r.id ? 'وقّف المعاينة' : 'اسمع عيّنة',
+                                  icon: Ico(sample == r.id ? 'stop' : 'play', size: 16, color: SK.lilac),
+                                  onPressed: () async {
+                                    previewTimer?.cancel();
+                                    final stop = sample == r.id;
+                                    set(() => sample = stop ? null : r.id);
+                                    try {
+                                      resume ??= Recitation.I.pauseForPreview();
+                                      await preview.stop();
+                                      if (!ctx.mounted || sample != r.id) return;
+                                      final url = await reciterPreviewUrl(r);
+                                      if (!ctx.mounted || sample != r.id) return;
+                                      await preview.play(UrlSource(url));
+                                      if (!ctx.mounted || sample != r.id) return;
+                                      previewTimer = Timer(const Duration(seconds: 12), () {
+                                        preview.stop();
+                                        if (ctx.mounted) set(() => sample = null);
+                                      });
+                                    } catch (_) {
+                                      if (ctx.mounted) set(() => sample = null);
+                                    }
+                                  },
                                 ),
                                 if (on) const Ico('check', size: 18, color: SK.candle),
                               ],
@@ -796,7 +930,13 @@ Future<void> pickReciter(BuildContext context) => showModalBottomSheet(
       },
     );
   },
-);
+    );
+  } finally {
+    previewTimer?.cancel();
+    await preview.dispose();
+    await resume?.call();
+  }
+}
 
 /// Shown when an ayah is tapped: the common actions one tap away (long-press still opens the full menu).
 class AyahActionBar extends StatelessWidget {
@@ -859,7 +999,7 @@ class AyahActionBar extends StatelessWidget {
           Row(
             children: [
               act('book', 'افهمها', () => showAyahStudy(context, surah, a)),
-              act('play', 'استمع', onPlay),
+              act('play', reciterById(st.reciter).surahOnly ? 'استمع للسورة' : 'استمع', onPlay),
               act('bookmark', saved ? 'محفوظة' : 'احفظ', () {
                 saved ? st.ayahBookmarks.remove(key) : st.ayahBookmarks.add(key);
                 st.save();
@@ -895,7 +1035,7 @@ mixin _ChromeToggle<T extends StatefulWidget> on State<T> {
 
   bool get playerShown => chrome && !playerAway && (playerOpen || Recitation.I.playing);
 
-  Widget dock(Widget player) => ListenableBuilder(
+  Widget dock(Widget player, {bool light = false}) => ListenableBuilder(
     listenable: Recitation.I,
     builder: (context, _) {
       final show = playerShown;
@@ -918,14 +1058,14 @@ mixin _ChromeToggle<T extends StatefulWidget> on State<T> {
                   padding: EdgeInsets.fromLTRB(40, 14, 40, 10 + MediaQuery.paddingOf(context).bottom),
                   child: Glass(
                     radius: 999,
-                    tint: const Color(0xCC1A0F2A),
+                    tint: light ? const Color(0xFFF0E2CA) : const Color(0xCC1A0F2A),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Ico('headphones', size: 13, color: SK.lilacSoft),
+                        Ico('headphones', size: 13, color: light ? const Color(0xFF654939) : SK.lilacSoft),
                         const SizedBox(width: 6),
-                        Text('المشغّل', style: SK.t(11.5, c: SK.lilacSoft)),
+                        Text('المشغّل', style: SK.t(11.5, c: light ? const Color(0xFF654939) : SK.lilacSoft)),
                       ],
                     ),
                   ),
@@ -952,9 +1092,9 @@ mixin _ChromeToggle<T extends StatefulWidget> on State<T> {
                       padding: const EdgeInsets.fromLTRB(40, 6, 40, 6),
                       child: Glass(
                         radius: 999,
-                        tint: const Color(0xCC1A0F2A),
+                        tint: light ? const Color(0xFFF0E2CA) : const Color(0xCC1A0F2A),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-                        child: RotatedBox(quarterTurns: 3, child: Ico('fwd', size: 13, color: SK.lilacSoft)),
+                        child: RotatedBox(quarterTurns: 3, child: Ico('fwd', size: 13, color: light ? const Color(0xFF654939) : SK.lilacSoft)),
                       ),
                     ),
                   ),
@@ -983,7 +1123,10 @@ class MushafReader extends StatefulWidget {
 
 class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
   List<Surah> all = [];
-  late final PageController pc = PageController(initialPage: widget.page - 1);
+  late PageController pc = PageController(initialPage: widget.page - 1);
+
+  /// Pages flow up and down in one stream (like scrolling) instead of turning sideways.
+  bool vertical = Settings.I.mushafVertical;
   int page = 1;
 
   /// The page on screen, for the top bar only: turning a page never rebuilds the whole reader.
@@ -1007,7 +1150,12 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
     }
     _cur.value = Recitation.I.current;
     Future.wait([Quran.load(), QuranMeta.load()]).then((v) => setState(() => all = v[0] as List<Surah>));
-    ReadMark.load().then((m) => m != null && mounted ? setState(() => mark = (m.s, m.a)) : null);
+    // the ribbon sits at the stop you set by hand, else where you last read
+    Future.wait([StopPin.load(), ReadMark.load()]).then((v) {
+      final m = v[0] ?? v[1];
+      if (m != null && mounted) setState(() => mark = (m.s, m.a));
+    });
+    StopPin.notifier.addListener(_onPin);
     Recitation.I.addListener(_follow);
     SharedPreferences.getInstance().then(
       (sp) => setState(() {
@@ -1015,6 +1163,12 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
         scale = Settings.I.quranScale;
       }),
     );
+  }
+
+  /// The stop set or taken off from the ayah menu: move the ribbon there (or back to where you read).
+  void _onPin() {
+    final m = StopPin.notifier.value ?? ReadMark.notifier.value;
+    if (mounted) setState(() => mark = m == null ? null : (m.s, m.a));
   }
 
   void _sizeSheet() => showQuranSize(context, () => setState(() => scale = Settings.I.quranScale));
@@ -1063,6 +1217,7 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
     SharedPreferences.getInstance().then((sp) => sp.setInt('mushaf.last', at));
     if (all.isNotEmpty) {
       final first = QuranMeta.ayatOn(at, all).first;
+      Settings.I.markQuranReading();
       ReadMark.save(first.$1, first.$2);
     }
   }
@@ -1087,6 +1242,7 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
     _onPage.dispose();
     _cur.dispose();
     Recitation.I.removeListener(_follow);
+    StopPin.notifier.removeListener(_onPin);
     Recitation.I.stop();
     for (final r in _tap.values) {
       r.dispose();
@@ -1112,7 +1268,17 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
 
   void _play(int s, int a) {
     final surah = all[s - 1];
-    Recitation.I.start([for (var k = a; k <= surah.ayat.length; k++) (s, k)], Settings.I.reciter);
+    _playSelection([for (var k = a; k <= surah.ayat.length; k++) (s, k)]);
+  }
+
+  void _playSelection(List<(int, int)> ayat, {bool continuous = false}) {
+    final reciter = reciterById(Settings.I.reciter);
+    if (reciter.surahOnly) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('التسجيل ده بيبدأ من أول السورة. اختار تسجيلًا يدعم تشغيل الآيات عشان تبدأ من اختيارك.')));
+    }
+    Recitation.I.start(ayat, reciter.id, continuous: continuous);
   }
 
   /// Day mushaf (paper and ink) or the night one.
@@ -1126,9 +1292,32 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
     (await SharedPreferences.getInstance()).setBool(key, v);
   }
 
+  /// Sideways pages ⇄ one stream up and down, staying on the same page.
+  void _flow() {
+    HapticFeedback.selectionClick();
+    final old = pc;
+    setState(() {
+      vertical = !vertical;
+      pc = PageController(initialPage: page - 1);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    Settings.I.mushafVertical = vertical;
+    Settings.I.save();
+    final msg = !vertical
+        ? 'رجعنا للتقليب يمين وشمال'
+        : scale > 1.02
+        ? 'الصفحات بتتمرّر لتحت ورا بعض، بحجم المصحف المطبوع (للخط الأكبر ارجع للتقليب يمين وشمال)'
+        : 'الصفحات بتتمرّر لتحت ورا بعض';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(duration: const Duration(seconds: 3), backgroundColor: SK.plum, content: Text(msg, style: SK.t(13))));
+  }
+
   Widget _page(int p) {
+    // sideways: each page sits between the bars; up and down: pages follow each other closely,
+    // a page number between them (the bars slide away as you scroll)
     final top = MediaQuery.paddingOf(context).top + 74;
-    final bottom = (playerShown ? 190 : 44) + MediaQuery.paddingOf(context).bottom;
+    final bottom = (vertical ? 90 : (playerShown ? 190 : 44)) + MediaQuery.paddingOf(context).bottom;
     // the printed page once its font is on the phone; a page still waiting for its font listens for
     // it by itself, so a font arriving never rebuilds the pages already on screen
     if (!(Mushaf.pages.isNotEmpty && Mushaf.ready.contains(p))) {
@@ -1147,9 +1336,42 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
 
   Widget _printed(int p, double top, double bottom) {
     {
+      // like the printed page: the surah and the juz above, the page number and the hizb below
+      final ink = light ? _ink : const Color(0xFFF2EDE4);
+      final acc = mushafAccent(light: light);
+      final first = all.isEmpty || QuranMeta.pages.isEmpty ? null : QuranMeta.ayatOn(p, all).first;
+      final head = first == null
+          ? const SizedBox(height: 22)
+          : SizedBox(
+              height: 22,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(children: [
+                  Text(all[first.$1 - 1].name, style: SK.t(12.5, c: acc)),
+                  const Spacer(),
+                  Text('الجزء ${arabicDigits(QuranMeta.juzOf(first.$1, first.$2))}', style: SK.t(12.5, c: acc)),
+                ]),
+              ),
+            );
+      final q = first == null ? 0 : QuranMeta.quarterOf(first.$1, first.$2);
+      final hizb = first == null ? '' : '${const ['', '¼ ', '½ ', '¾ '][q]}الحزب ${arabicDigits(QuranMeta.hizbOf(first.$1, first.$2))}';
+      final foot = SizedBox(
+        height: 28,
+        child: Row(children: [
+          Expanded(child: Container(height: 0.6, margin: const EdgeInsetsDirectional.only(start: 14, end: 10), color: ink.withValues(alpha: 0.14))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: acc.withValues(alpha: 0.55), width: 0.8)),
+            child: Text(arabicDigits(p), style: SK.t(12.5, c: acc)),
+          ),
+          const SizedBox(width: 8),
+          Text(hizb, style: SK.t(11.5, c: ink.withValues(alpha: 0.5))),
+          Expanded(child: Container(height: 0.6, margin: const EdgeInsetsDirectional.only(start: 10, end: 14), color: ink.withValues(alpha: 0.14))),
+        ]),
+      );
       final page = Padding(
-        padding: EdgeInsets.fromLTRB(10, top, 10, bottom),
-        child: ValueListenableBuilder(
+        padding: EdgeInsets.fromLTRB(10, top - 8, 10, bottom - (vertical ? 60 : 0)),
+        child: Column(children: [head, Expanded(child: ValueListenableBuilder(
           valueListenable: _cur,
           builder: (_, cur, _) {
             return MadinahPage(
@@ -1158,7 +1380,8 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
               accent: mushafAccent(light: light),
               names: [for (final s in all) s.name],
               mark: mark,
-              scale: scale,
+              // up-and-down pages keep the printed size: a bigger font scrolls inside the page, which would fight the stream
+              scale: vertical ? 1 : scale,
               hidden: (s, a) => Settings.I.hifz && !revealed.contains((s, a)),
               tapFor: _tapFor,
               styleFor: (s, a) {
@@ -1169,10 +1392,10 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
               },
             );
           },
-        ),
+        )), foot]),
       );
       // pinch to zoom in (the page stays put while zoomed; pinch back to turn pages again)
-      if (scale > 1.02) return page;
+      if (scale > 1.02 && !vertical) return page;
       return InteractiveViewer(transformationController: _zoomFor(p), minScale: 1, maxScale: 3, child: page);
     }
   }
@@ -1201,7 +1424,11 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
                       behavior: HitTestBehavior.translucent,
                       onTap: () => selected != null ? setState(() => selected = null) : toggleChrome(),
                       child: PageView.builder(
+                        key: ValueKey(vertical),
                         controller: pc,
+                        scrollDirection: vertical ? Axis.vertical : Axis.horizontal,
+                        // up and down it glides freely, page after page; sideways it turns one page at a time
+                        pageSnapping: !vertical,
                         allowImplicitScrolling: true, // the next page is laid out before you swipe to it
                         physics: zoomed ? const NeverScrollableScrollPhysics() : null,
                         itemCount: 604,
@@ -1227,7 +1454,18 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
                         ? ''
                         : 'الجزء ${arabicDigits(QuranMeta.juzOf(first.$1, first.$2))} · الحزب ${arabicDigits(QuranMeta.hizbOf(first.$1, first.$2))} · صفحة ${arabicDigits(page)}',
                     actions: [
+                      BarIcon('gear', tip: 'إعدادات القراءة', onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => CustomizeSettings(section: CustomizeSection.quran, mushafPage: page),
+                        ));
+                        if (mounted) setState(() => light = Settings.I.mushafLight);
+                      }),
                       BarIcon('type', tip: 'حجم الخط', onTap: _sizeSheet),
+                      BarIcon(
+                        vertical ? 'book' : 'scroll',
+                        tip: vertical ? 'تقليب يمين وشمال' : 'تمرير لتحت',
+                        onTap: _flow,
+                      ),
                       BarIcon(
                         light ? 'moon' : 'sun',
                         tip: light ? 'مصحف ليلي' : 'مصحف نهاري',
@@ -1266,12 +1504,16 @@ class _MushafReaderState extends State<MushafReader> with _ChromeToggle {
                   ),
                 dock(
                   ReaderPlayerBar(
-                    label: 'استمع للصفحة',
+                    light: light,
+                    all: all,
+                    surah: all.isEmpty ? null : all[QuranMeta.ayatOn(page, all).first.$1 - 1],
+                    label: Settings.I.wholeSurah || reciterById(Settings.I.reciter).surahOnly ? 'استمع للسورة' : 'استمع للصفحة',
                     onPlay: () {
                       if (all.isEmpty) return;
-                      Recitation.I.start(QuranMeta.ayatOn(page, all), Settings.I.reciter);
+                      _playSelection(QuranMeta.ayatOn(page, all), continuous: Settings.I.wholeSurah);
                     },
                   ),
+                  light: light,
                 ),
               ],
             ),
@@ -1379,7 +1621,7 @@ Future<void> showSleepSheet(BuildContext context) => showModalBottomSheet(
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(2, 4, 2, 10),
-            child: Text('الصوت بيوطى بالراحة لحد ما يقف', style: SK.t(12.5, c: SK.text3)),
+            child: Text('الصوت بيوطّي بالراحة لحد ما يقف', style: SK.t(12.5, c: SK.text3)),
           ),
           for (final m in [15, 30, 45, 60]) opt('${arabicDigits(m)} دقيقة', () => r.setSleep(Duration(minutes: m))),
           opt('لحد آخر السورة', () => r.setSleep(null, endOfSurah: true), on: r.sleepEndOfSurah),

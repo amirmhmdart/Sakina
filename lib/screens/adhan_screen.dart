@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/adhkar.dart';
 import '../data/prayer.dart';
+import '../data/prayer_reflections.dart';
 import '../data/settings.dart';
 import '../services/notify.dart';
 import '../theme.dart';
@@ -13,7 +14,9 @@ import 'hisn.dart';
 
 /// Full-screen adhan, shown over the lock screen when the alarm fires (or from "test adhan").
 class AdhanScreen extends StatefulWidget {
-  const AdhanScreen({super.key, required this.prayer});
+  const AdhanScreen({super.key, required this.prayer, this.scheduledAt, this.wake = false});
+  final bool wake;
+  final DateTime? scheduledAt;
   final String prayer;
   @override
   State<AdhanScreen> createState() => _AdhanScreenState();
@@ -90,7 +93,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         backgroundColor: SK.plum,
-        title: Text('صحصح الأول', style: SK.t(18)),
+        title: Text('اصحى الأول', style: SK.t(18)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('$x + $y = ؟', textDirection: TextDirection.ltr, style: SK.t(34, w: FontWeight.w300)),
           TextField(controller: ctl, autofocus: true, keyboardType: TextInputType.number, textAlign: TextAlign.center, style: SK.t(22)),
@@ -108,8 +111,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final t = PrayerEngine.today().times[p]!;
-    final name = prayerLabel(p, now);
+    final t = widget.scheduledAt ?? PrayerEngine.today().times[p]!;
+    final name = prayerLabel(p, widget.scheduledAt ?? now);
+    final reflection = widget.wake ? null : prayerReflectionFor(p, widget.scheduledAt ?? now);
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       body: Stack(children: [
@@ -118,16 +122,24 @@ class _AdhanScreenState extends State<AdhanScreen> {
           alignment: Alignment.bottomCenter,
           child: Sheet(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: (MediaQuery.sizeOf(context).height - top - MediaQuery.paddingOf(context).bottom - 70).clamp(0.0, double.infinity)),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('حان الآن موعد', style: SK.t(13, c: SK.candle)),
-                  Text('أذان $name', style: SK.t(36, w: FontWeight.w200, h: 1.25)),
+                  Text(widget.wake ? 'تذكير شخصي' : 'حان الآن موعد', style: SK.t(13, c: SK.candle)),
+                  Text(widget.wake ? 'منبّه الفجر' : 'أذان $name', style: SK.t(36, w: FontWeight.w200, h: 1.25)),
                 ])),
-                Text(fmtTime(t), style: SK.t(20, w: FontWeight.w300, c: SK.text2)),
+                Text(fmtTime(widget.wake ? widget.scheduledAt ?? now : t), style: SK.t(20, w: FontWeight.w300, c: SK.text2)),
               ]),
+              if (reflection != null) ...[
+                const SizedBox(height: 8),
+                Text(reflection.text, style: SK.t(13, c: SK.text2, h: 1.6)),
+                if (reflection.source case final source?) Text(source, style: SK.t(11, c: SK.text3)),
+              ],
               const SizedBox(height: 12),
-              Glass(
+              if (!widget.wake && Settings.I.postAdhanDuaMode != 2) Glass(
                 radius: 24,
                 padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -138,19 +150,8 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 ]),
               ),
               const SizedBox(height: 14),
-              Row(children: [
-                Expanded(child: PearlButton(playing ? 'إيقاف' : 'تمام', onTap: _stop)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GlassButton('صلّيت', onTap: () async {
-                    HapticFeedback.mediumImpact();
-                    if (!await _solved()) return;
-                    Settings.I.markPrayed(p.name, true);
-                    await _silence();
-                    if (context.mounted) Navigator.pop(context);
-                  }),
-                ),
-              ]),
+              // no «صلّيت» while it's still calling: Sakina asks after the iqama instead
+              PearlButton(playing ? 'إيقاف' : 'تمام', onTap: _stop),
               const SizedBox(height: 10),
               TextButton(
                 onPressed: () async {
@@ -161,7 +162,9 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 },
                 child: Text('الأذكار بعد الصلاة', style: SK.t(14, c: SK.lilac)),
               ),
-            ]),
+                ]),
+              ),
+            ),
           ),
         ),
       ]),

@@ -75,8 +75,15 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <!-- «صلّيت؟» after the iqama and the day's recap -->
+        <receiver android:name=".PrayerFloatReceiver" android:exported="false" />
+        <receiver android:name=".PrayedAskReceiver" android:exported="false" />
         <!-- «صلّيت» from the watch app -->
         <service android:name=".WearListener" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/sakina/watch-progress/" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/sakina" />
@@ -139,6 +146,13 @@
                 <action android:name="app.sakina.app.WIDGET_REFRESH" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_tasbih_info" />
+        </receiver>
+        <receiver android:name=".AyahWidget" android:exported="true" android:label="@string/w_ayah_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.sakina.app.WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_ayah_info" />
         </receiver>
         <receiver android:name=".WirdWidget" android:exported="true" android:label="@string/w_wird_label">
             <intent-filter>

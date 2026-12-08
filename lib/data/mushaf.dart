@@ -137,6 +137,18 @@ class Mushaf {
   static final ready = <int>{};
   static final changed = ValueNotifier(0);
   static final _busy = <int, Future<bool>>{};
+  /// Fetches the QCF V2 page font from Quran Foundation.
+  static Future<List<int>?> _fetch(int p, Duration wait) async {
+    try {
+      final uri = Uri.https('verses.quran.foundation', '/fonts/quran/hafs/v2/ttf/p$p.ttf');
+      final response = await http.get(uri).timeout(wait);
+      if (response.statusCode == 200 && response.bodyBytes.length >= 10000) {
+        return response.bodyBytes;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   static Directory? _dir;
 
   static String family(int p) => 'QCF$p';
@@ -181,9 +193,9 @@ class Mushaf {
       try {
         final f = File('${(await _folder()).path}/p$p.ttf');
         if (!f.existsSync() || f.lengthSync() < 10000) {
-          final r = await http.get(Uri.parse('https://static.qurancdn.com/fonts/quran/hafs/v2/ttf/p$p.ttf')).timeout(const Duration(seconds: 30));
-          if (r.statusCode != 200 || r.bodyBytes.length < 10000) return false;
-          await f.writeAsBytes(r.bodyBytes, flush: true);
+          final b = await _fetch(p, const Duration(seconds: 30));
+          if (b == null) return false;
+          await f.writeAsBytes(b, flush: true);
         }
         final bytes = await f.readAsBytes();
         await (FontLoader(family(p))..addFont(Future.value(ByteData.sublistView(bytes)))).load();
@@ -228,9 +240,9 @@ class Mushaf {
         final f = File('${(await _folder()).path}/p$p.ttf');
         if (!(f.existsSync() && f.lengthSync() >= 10000)) {
           try {
-            final r = await http.get(Uri.parse('https://static.qurancdn.com/fonts/quran/hafs/v2/ttf/p$p.ttf')).timeout(const Duration(seconds: 40));
-            if (r.statusCode == 200 && r.bodyBytes.length >= 10000) {
-              await f.writeAsBytes(r.bodyBytes, flush: true);
+            final b = await _fetch(p, const Duration(seconds: 40));
+            if (b != null) {
+              await f.writeAsBytes(b, flush: true);
             } else {
               ok = false;
             }

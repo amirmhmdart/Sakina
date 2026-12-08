@@ -56,7 +56,8 @@ class HomeWidgets {
     }
 
     Map<String, dynamic>? read;
-    final mark = ReadMark.notifier.value ?? await ReadMark.load();
+    // the stop you set by hand comes first, else where you last read
+    final mark = StopPin.notifier.value ?? await StopPin.load() ?? ReadMark.notifier.value ?? await ReadMark.load();
     if (mark != null) {
       final all = await Quran.load();
       await QuranMeta.load();
@@ -75,8 +76,23 @@ class HomeWidgets {
       };
     }
 
+    // «آية اليوم» for the next week (the widget shows the day's own)
+    final quran = await Quran.load();
+    final ayat = [
+      for (var d = 0; d < 7; d++)
+        () {
+          final day = DateTime(now.year, now.month, now.day).add(Duration(days: d));
+          final (sn, an) = ayahPicks[ayahPickOf(day)];
+          final surah = quran[sn - 1];
+          return {'d': Settings.dayKey(day), 's': sn, 'a': an, 'name': surah.name, 'text': surah.ayat[an - 1]};
+        }(),
+    ];
+
     return {
       'v': 2,
+      'quranStreak': Settings.readingStreak(s.quranDays, now),
+      'adhkarStreak': Settings.readingStreak(s.adhkarDays, now),
+      'ayat': ayat,
       'city': s.city,
       'days': days,
       'prayed': {'day': Settings.dayKey(), 'map': s.prayedToday},

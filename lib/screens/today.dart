@@ -8,7 +8,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/adhkar.dart';
 import '../data/prayer.dart';
-import '../data/quran.dart' show arabicDigits, Quran, Surah;
+import '../data/prayer_reflections.dart';
+import '../data/quran.dart' show arabicDigits, Quran, Surah, ayahPicks, ayahPickOf;
 import '../widgets/quran_text.dart';
 import '../data/settings.dart';
 import '../services/notify.dart';
@@ -21,12 +22,16 @@ import '../widgets/ico.dart';
 import 'features.dart';
 import 'hisn.dart';
 import 'home.dart';
+import 'more.dart' show MonthlyScreen;
 import 'profile.dart';
 import 'quran_screens.dart';
 import 'settings_screen.dart';
 
 class TodayTab extends StatefulWidget {
   const TodayTab({super.key, required this.onGo});
+
+  /// The clock Today reads (previews set it to show a given moment).
+  static DateTime Function() clock = DateTime.now;
   final void Function(int tab) onGo;
   @override
   State<TodayTab> createState() => _TodayTabState();
@@ -35,12 +40,12 @@ class TodayTab extends StatefulWidget {
 class _TodayTabState extends State<TodayTab> with TabRevisit {
   @override
   void onRevisit() {
-    setState(() => now = DateTime.now());
+    setState(() => now = TodayTab.clock());
     _checkReminders();
   }
 
   Timer? timer;
-  DateTime now = DateTime.now();
+  DateTime now = TodayTab.clock();
   int dayOffset = 0; // browse other days with the arrows
   bool remindersOk = true;
   bool notesOff = false; // the phone blocks Sakina's notifications (new installs on Android 13+)
@@ -54,7 +59,8 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
     _life;
     // the page itself only rebuilds once a minute; the seconds tick inside [_Countdown]
     timer = Timer.periodic(const Duration(seconds: 20), (_) {
-      final n = DateTime.now();
+      if (!Sky.foreground.value) return; // away: nothing to redraw
+      final n = TodayTab.clock();
       if (n.minute != now.minute) setState(() => now = n);
     });
   }
@@ -96,7 +102,7 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
     if (!await Notify.exactOk()) await Notify.requestExactAlarms();
     if (!await Notify.batteryOk()) await Notify.requestBattery();
     await _checkReminders();
-    if (!remindersOk && mounted) _push(const AlertsSettings());
+    if (!remindersOk && mounted) _push(const AlertsSettings(section: AdhanSection.diagnosis));
   }
 
   void _share(DayTimes day) {
@@ -116,11 +122,23 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
     final left = at.difference(now);
     final nearness = 1 - (left.inSeconds.clamp(0, 3600) / 3600);
     final (mid, lastThird) = PrayerEngine.night(viewDay);
+    final recent = PrayerEngine.current(now);
+    final currentTimes = dayOffset == 0 ? day.times : null;
+    final recentAt = recent == null ? null : currentTimes?[recent];
+    final reflection = dayOffset != 0 ? null
+        : recent != null && recentAt != null && now.difference(recentAt) < const Duration(minutes: 15)
+            ? prayerReflectionFor(recent, recentAt)
+            : prayerReflectionFor(next, at);
 
     return TabPage(
       image: 'assets/bg/${next.name}.jpg',
       nearness: nearness,
       header: Row(children: [
+        IconButton(
+          tooltip: 'الإعدادات',
+          onPressed: () => _push(const SettingsHome()),
+          icon: Ico('gear', size: 20, color: SK.lilacSoft),
+        ),
         GestureDetector(
           onTap: () => _push(const ProfileScreen()),
           child: Glass(radius: 999, tint: const Color(0x5C120A1C), border: const Color(0x29FFFFFF), padding: const EdgeInsets.all(8), child: Ico('user', size: 18, color: SK.lilacSoft)),
@@ -179,10 +197,28 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
               Text(prayerLabel(next, at), style: SK.t(26, w: FontWeight.w300, h: 1.3)),
             ]),
           ),
-          LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Text('الأذان ${fmtTime(at)}', style: SK.t(12.5, c: SK.lilacSoft))),
+          Semantics(
+            button: true,
+            label: 'حالة الأذان القادم',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: () => _push(const AlertsSettings(section: AdhanSection.diagnosis)),
+              child: LilacGlass(radius: 999, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Text('الأذان ${fmtTime(at)}', style: SK.t(12.5, c: SK.lilacSoft))),
+            ),
+          ),
         ]),
         _Countdown(at: at),
         _Since(now: now),
+        if (reflection != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text.rich(
+              TextSpan(text: reflection.text, children: [
+                if (reflection.source case final source?) TextSpan(text: ' · $source', style: SK.t(11, c: SK.text3)),
+              ]),
+              style: SK.t(12.5, c: SK.text2, h: 1.5),
+            ),
+          ),
         if (s.muted)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -209,6 +245,12 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
           ),
         ],
         const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: GlassButton('كمّل قراءة', onTap: () => openMushaf(context))),
+          const SizedBox(width: 8),
+          Expanded(child: GlassButton('ورد الأذكار', onTap: () => openChapter(context, chapters[now.hour >= 15 || now.isBefore(day.times[Prayer.fajr]!) ? 1 : 0]))),
+        ]),
+        const SizedBox(height: 10),
         // date strip with day navigation (Gregorian + Hijri)
         Glass(
           radius: 18,
@@ -234,6 +276,19 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
           child: Column(children: [for (final p in Prayer.values) _row(p, day, next, at)]),
         ),
         const SizedBox(height: 10),
+        if (Duha.window(day.times) case (final start, final end)) ...[
+          Glass(
+            radius: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(children: [
+              const Ico('sun', size: 18, color: SK.candle),
+              const SizedBox(width: 8),
+              Expanded(child: Text('وقت الضحى تقريبًا', style: SK.t(13))),
+              Text('${fmtTime(start)} – ${fmtTime(end)}', style: SK.t(12, c: SK.text2)),
+            ]),
+          ),
+          const SizedBox(height: 10),
+        ],
         Row(children: [
           Expanded(child: _nightChip('منتصف الليل', mid)),
           const SizedBox(width: 8),
@@ -269,7 +324,7 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
               _feat('hands', 'الدعاء', () => _push(const DuaScreen())),
               _feat('book', 'الختمة', () => _push(const KhatmaScreen())),
               _feat('check', 'طاعاتك', () => _push(const DeedsScreen())),
-              _feat('grid', 'المزيد', () => widget.onGo(4)),
+              _feat('cal', 'مواقيت الشهر', () => _push(const MonthlyScreen())),
             ],
           ),
         ),
@@ -309,12 +364,38 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
     final passed = t.isBefore(now) && !isNext;
     final isSunrise = p == Prayer.sunrise;
     final today = dayOffset == 0;
-    final prayed = today && (s.prayedToday[p.name] ?? false);
+    final prayed = s.prayedOn(p.name, day.date);
     final alert = s.alerts[p.name];
 
     final mode = alert?.mode ?? 3;
     // Sound mode beside the name (tap cycles: full adhan → short → beep → silent), as in WeMuslim.
     Widget? sound;
+    // the sunrise alert, one tap away on its own row (people didn't find it in settings)
+    if (isSunrise) {
+      sound = GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          s.sunriseAlert = !s.sunriseAlert;
+          s.save();
+          Notify.rescheduleAll();
+          setState(() {});
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            duration: const Duration(seconds: 3),
+            persist: false,
+            backgroundColor: SK.plum,
+            content: Text(
+              !s.sunriseAlert ? 'تنبيه الشروق اتقفل' : 'تنبيه الشروق على ${s.sunriseOnWatch ? 'الساعة' : 'الموبايل'}',
+              style: SK.t(13),
+            ),
+          ));
+        },
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+          child: Ico(s.sunriseAlert ? 'bell' : 'bellOff', size: 15, color: s.sunriseAlert ? SK.lilac : SK.text3),
+        ),
+      );
+    }
     if (!isSunrise && alert != null) {
       const icons = ['bellOff', 'bell', 'sound', 'sound'];
       const tips = ['صامت', 'تنبيه بس', 'أذان قصير', 'أذان كامل'];
@@ -332,10 +413,10 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
             backgroundColor: SK.plum,
             content: Text('${prayerLabel(p, day.date)}: ${tips[alert.mode]}', style: SK.t(13)),
             // the «remind me before the adhan» setting people kept asking for, one tap away
-            action: SnackBarAction(label: 'تنبيه قبل الأذان', textColor: SK.candle, onPressed: () => _push(const AlertsSettings())),
+            action: SnackBarAction(label: 'إعدادات الصلاة', textColor: SK.candle, onPressed: () => _push(AlertsSettings(section: AdhanSection.prayers, initialPrayer: p))),
           ));
         },
-        onLongPress: () => _push(const AlertsSettings()),
+        onLongPress: () => _push(AlertsSettings(section: AdhanSection.prayers, initialPrayer: p)),
         child: Padding(
           padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
           child: Opacity(opacity: mode == 2 ? 0.6 : 1, child: Ico(icons[mode], size: 16, color: mode == 0 ? SK.text3 : (isNext ? SK.candle : SK.lilac))),
@@ -343,16 +424,16 @@ class _TodayTabState extends State<TodayTab> with TabRevisit {
       );
     }
 
-    // "I prayed" check, always visible like WeMuslim; enabled once the time has come (today only).
+    // "I prayed" check, always visible like WeMuslim; enabled once the time has come.
     Widget? action;
     if (!isSunrise) {
-      final can = today && passed;
+      final can = !t.isAfter(now);
       action = IconButton(
         tooltip: !can ? 'لسه وقتها مجاش' : (prayed ? 'إلغاء: صلّيت' : 'سجّل إنك صلّيت'),
         onPressed: can
             ? () {
                 HapticFeedback.lightImpact();
-                s.markPrayed(p.name, !prayed);
+                s.markPrayed(p.name, !prayed, date: day.date);
                 setState(() {});
               }
             : null,
@@ -432,7 +513,9 @@ class _CountdownState extends State<_Countdown> {
   @override
   void initState() {
     super.initState();
-    t = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+    t = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (Sky.foreground.value) setState(() {}); // the seconds tick only while the app is in front
+    });
   }
 
   @override
@@ -443,7 +526,7 @@ class _CountdownState extends State<_Countdown> {
 
   @override
   Widget build(BuildContext context) {
-    var left = widget.at.difference(DateTime.now());
+    var left = widget.at.difference(TodayTab.clock());
     if (left.isNegative) left = Duration.zero;
     final hm = '${two(left.inHours)}:${two(left.inMinutes % 60)}';
     final ss = two(left.inSeconds % 60);
@@ -576,16 +659,22 @@ class _Since extends StatelessWidget {
       final l = sunrise.difference(now);
       chips.add('الشروق ${fmtTime(sunrise)} · باقي ${l.inHours > 0 ? '${arabicDigits(l.inHours)} س و' : ''}${arabicDigits(l.inMinutes % 60)} د على خروج وقت الفجر');
     }
-    if (chips.isEmpty) return const SizedBox.shrink();
+    final nahy = Settings.I.nahyChip ? Nahy.at(now) : null;
+    if (chips.isEmpty && nahy == null) return const SizedBox.shrink();
+    Widget chip(String c) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: SK.candle.withValues(alpha: 0.10), border: Border.all(color: SK.candle.withValues(alpha: 0.35))),
+          child: Text(c, style: SK.t(12, c: SK.candle)),
+        );
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final c in chips)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), color: SK.candle.withValues(alpha: 0.10), border: Border.all(color: SK.candle.withValues(alpha: 0.35))),
-            child: Text(c, style: SK.t(12, c: SK.candle)),
+        if (nahy != null)
+          GestureDetector(
+            onTap: () => showNahySheet(context),
+            child: chip('وقت نهي عن النافلة · يخلص بعد ${arabicDigits(nahy.$2.difference(now).inMinutes + 1)} د'),
           ),
+        for (final c in chips) chip(c),
       ]),
     );
   }
@@ -600,11 +689,8 @@ class _AyahOfDay extends StatefulWidget {
 }
 
 class _AyahOfDayState extends State<_AyahOfDay> {
-  static const picks = [
-    (13, 28), (94, 5), (94, 6), (2, 152), (93, 5), (93, 3), (3, 139), (2, 153), (2, 45), (14, 7), (20, 25),
-    (33, 41), (55, 13), (3, 8), (2, 201), (29, 69), (65, 3), (40, 60), (39, 53), (25, 74), (20, 46), (2, 186),
-  ];
-  late int i = DateTime.now().difference(DateTime(DateTime.now().year)).inDays % picks.length;
+  static const picks = ayahPicks;
+  late int i = ayahPickOf(DateTime.now());
   List<Surah>? all;
 
   @override
@@ -642,7 +728,7 @@ class _AyahOfDayState extends State<_AyahOfDay> {
                 : SizedBox(
                     key: ValueKey(i),
                     width: double.infinity,
-                    child: QuranAyah(s, a, fallback: su.ayat[a - 1], size: 23, height: 2, align: TextAlign.center, accent: skyAccent()),
+                    child: QuranAyah(s, a, fallback: su.ayat[a - 1], size: 23, height: 2, align: TextAlign.center, end: false),
                   ),
           ),
           Text(su == null ? '' : 'سورة ${su.name} · $a', style: SK.t(12, c: SK.text3)),
@@ -650,4 +736,47 @@ class _AyahOfDayState extends State<_AyahOfDay> {
       ),
     );
   }
+}
+
+
+/// What «وقت نهي» means, with its hadith and source, and what's commonly excepted (neutrally).
+void showNahySheet(BuildContext context) {
+  HapticFeedback.selectionClick();
+  final t = PrayerEngine.forDate(DateTime.now()).times;
+  String at(DateTime d) => fmtTime(d);
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (_) => Sheet(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('أوقات النهي', style: SK.t(22, w: FontWeight.w300)),
+          const SizedBox(height: 8),
+          Text(
+            '«ثلاث ساعات كان رسول الله ﷺ ينهانا أن نصلي فيهن، أو أن نقبر فيهن موتانا: حين تطلع الشمس بازغة حتى ترتفع، وحين يقوم قائم الظهيرة حتى تميل الشمس، وحين تضيّف الشمس للغروب حتى تغرب»',
+            style: TextStyle(fontFamily: SK.dhikr, fontSize: 17, height: 1.8, color: SK.pearl),
+          ),
+          Text('عن عقبة بن عامر · صحيح مسلم', style: SK.t(12, c: SK.candle)),
+          const SizedBox(height: 14),
+          for (final (n, from, to) in [
+            ('بعد الشروق', t[Prayer.sunrise]!, t[Prayer.sunrise]!.add(const Duration(minutes: Nahy.afterSunrise))),
+            ('قبل الظهر', t[Prayer.dhuhr]!.subtract(const Duration(minutes: Nahy.beforeDhuhr)), t[Prayer.dhuhr]!),
+            ('قبل المغرب', t[Prayer.maghrib]!.subtract(const Duration(minutes: Nahy.beforeMaghrib)), t[Prayer.maghrib]!),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [Text(n, style: SK.t(15)), const Spacer(), Text('${at(from)} ← ${at(to)}', style: SK.t(14, c: SK.text2))]),
+            ),
+          const SizedBox(height: 10),
+          Text(
+            'وكمان بعد صلاة الفجر لحد الشروق، وبعد صلاة العصر لحد المغرب (متفق عليه). المدد دي تقريبية. والنهي عن النافلة المطلقة؛ وقضاء الفريضة الفائتة جائز فيها عند جمهور العلماء، وفي ذوات الأسباب (زي تحية المسجد) خلاف بينهم.',
+            style: SK.t(13, c: SK.text2, h: 1.6),
+          ),
+        ],
+      ),
+    ),
+  );
 }

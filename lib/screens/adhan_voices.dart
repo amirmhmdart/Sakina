@@ -12,6 +12,18 @@ import '../theme.dart';
 import '../widgets/ico.dart';
 import 'more.dart';
 
+Future<CustomVoice?> pickCustomAdhan({bool fajr = false}) async {
+  final files = await FilePicker.pickFiles(type: FileType.audio);
+  if (files.isEmpty || files.first.path == null) return null;
+  final source = File(files.first.path!);
+  if (await source.length() == 0) throw const FormatException('Empty audio file');
+  final id = 'my_${DateTime.now().microsecondsSinceEpoch}';
+  final destination = await localFile(id);
+  await source.copy(destination.path);
+  final name = files.first.name.replaceAll(RegExp(r'\.\w+$'), '');
+  return CustomVoice(id, name, destination.path, fajr: fajr);
+}
+
 /// أصوات الأذان: from your phone, bundled with the app, and more to download — with preview.
 class AdhanVoicesScreen extends StatefulWidget {
   const AdhanVoicesScreen({super.key});
@@ -68,16 +80,45 @@ class _AdhanVoicesScreenState extends State<AdhanVoicesScreen> {
   }
 
   Future<void> _pickFile() async {
-    final files = await FilePicker.pickFiles(type: FileType.audio);
-    if (files.isEmpty) return;
-    final path = files.first.path;
-    if (path == null) return;
-    final id = 'my_${DateTime.now().millisecondsSinceEpoch}';
-    final dest = await localFile(id);
-    await File(path).copy(dest.path);
-    final name = files.first.name.replaceAll(RegExp(r'\.\w+$'), '');
-    Settings.I.customVoices.add(CustomVoice(id, name, dest.path, fajr: fajrTab));
-    await _select(id);
+    try {
+      final voice = await pickCustomAdhan(fajr: fajrTab);
+      if (!mounted || voice == null) return;
+      Settings.I.customVoices.add(voice);
+      await _assign(voice);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر حفظ ملف الأذان.')));
+    }
+  }
+
+  Future<void> _assign(CustomVoice voice) async {
+    const prayers = [Prayer.fajr, Prayer.dhuhr, Prayer.asr, Prayer.maghrib, Prayer.isha];
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              title: const Text('الأذان الكامل لكل الصلوات'),
+              subtitle: const Text('يشمل الفجر ويفعّل الأذان الكامل لكل صلاة'),
+              onTap: () => Navigator.pop(context, 'all'),
+            ),
+            for (final prayer in prayers)
+              ListTile(
+                title: Text('أذان ${prayerNames[prayer]}'),
+                onTap: () => Navigator.pop(context, prayer.name),
+              ),
+          ]),
+        ),
+      ),
+    );
+    final s = Settings.I;
+    if (choice != null) {
+      final prayer = choice == 'all' ? null : prayers.firstWhere((p) => p.name == choice);
+      s.useFullAdhan(voice.id, prayer: prayer);
+    }
+    await s.save();
+    if (choice != null) await Notify.rescheduleAll();
+    if (mounted) setState(() {});
   }
 
   Future<void> _download(RemoteAdhan a) async {
@@ -100,6 +141,9 @@ class _AdhanVoicesScreenState extends State<AdhanVoicesScreen> {
     s.customVoices.removeWhere((e) => e.id == v.id);
     if (s.adhanVoice == v.id) s.adhanVoice = 'adhan_alafasy';
     if (s.fajrVoice == v.id) s.fajrVoice = 'fajr_makkah';
+    for (final alert in s.alerts.values) {
+      if (alert.voice == v.id) alert.voice = null;
+    }
     try {
       await File(v.path).delete();
     } catch (_) {}
@@ -182,7 +226,8 @@ class _AdhanVoicesScreenState extends State<AdhanVoicesScreen> {
             _tile(
               id: v.id,
               title: v.title,
-              sub: v.id.startsWith('dl') ? 'متحمّل' : 'من موبايلك',
+              sub: v.id.startsWith('dl') ? 'متحمّل' : 'من موبايلك · اختار الصلوات',
+              onTap: () => _assign(v),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 _playBtn(v.id, () async => DeviceFileSource(v.path)),
                 IconButton(onPressed: () => _remove(v), icon: const Ico('trash', size: 18, color: SK.text3)),
@@ -209,7 +254,7 @@ class _AdhanVoicesScreenState extends State<AdhanVoicesScreen> {
         ]),
         const SizedBox(height: 16),
         PearlButton('جرّب الأذان المختار بعد دقيقة', onTap: () async {
-          await Notify.testInOneMinute();
+          await Notify.testInOneMinute(prayer: fajrTab ? Prayer.fajr : Prayer.maghrib);
           if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: SK.plum, content: Text('اقفل الشاشة واستنى دقيقة', style: SK.t(13))));
         }),

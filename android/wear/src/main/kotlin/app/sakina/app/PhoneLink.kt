@@ -8,6 +8,7 @@ import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.CoroutineScope
@@ -59,10 +60,24 @@ class PhoneLink : WearableListenerService() {
             AdhanAlarm.arm(ctx)
         }
 
-        fun sendPrayed(ctx: Context, p: P) = send(ctx, PRAYED, p.name)
+        /** Data items survive a disconnected phone. Keep one latest item per prayer or activity. */
+        fun sendProgress(ctx: Context, action: String, value: String) {
+            val key = if (action == "prayed") "$action/$value" else action
+            val now = System.currentTimeMillis()
+            val request = PutDataMapRequest.create("/sakina/watch-progress/$key").apply {
+                dataMap.putString("action", action)
+                dataMap.putString("value", value)
+                dataMap.putString("day", Store.today())
+                dataMap.putLong("at", now)
+            }.asPutDataRequest().setUrgent()
+            runCatching { Wearable.getDataClient(ctx).putDataItem(request) }
+            if (action == "prayed" && Store.hasPhoneState(ctx) && Store.state(ctx).optInt("progressProtocol") == 0) {
+                send(ctx, PRAYED, value)
+            }
+        }
 
-        /** «إيقاف» on the wrist stops the phone's adhan as well. */
-        fun stopPhoneAdhan(ctx: Context) = send(ctx, "/sakina/stop", "")
+        /** Stopping is immediate and expires with this adhan, so it uses a message. */
+        fun stopPhoneAdhan(ctx: Context, prayer: String) = send(ctx, "/sakina/stop", prayer)
 
         /** Asks the phone to resend its state, and reads the last one the Data Layer kept. */
         fun hello(ctx: Context) {

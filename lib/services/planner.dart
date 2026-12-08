@@ -2,10 +2,11 @@ import 'package:hijri/hijri_calendar.dart';
 
 import '../data/adhkar.dart';
 import '../data/prayer.dart';
+import '../data/quran.dart' show countAr;
 import '../data/settings.dart';
 
 /// What kind of reminder. The order is the priority when a day has more than the cap.
-enum PingKind { occasion, morning, evening, kahf, wird, fridayHour, whiteDays }
+enum PingKind { occasion, morning, evening, kahf, salawat, wird, fridayHour, whiteDays }
 
 /// One calm, non-adhan reminder the planner decided to send.
 class Ping {
@@ -19,6 +20,13 @@ class Ping {
   final String payload;
   /// (id, label) buttons, handled in the background.
   final List<(String, String)> actions;
+
+  /// How long it stays in the shade before it leaves by itself.
+  Duration get life => switch (kind) {
+        PingKind.occasion || PingKind.whiteDays => const Duration(hours: 6),
+        PingKind.fridayHour => const Duration(minutes: 50),
+        _ => const Duration(hours: 3),
+      };
 }
 
 /// The khatma's state for the day, so the wird reminder is skipped once it's read.
@@ -68,12 +76,22 @@ class Planner {
       c.add(Ping(PingKind.kahf, dhuhr.subtract(const Duration(hours: 2)), 'سورة الكهف', 'الجمعة · اقرأ سورة الكهف قبل الصلاة',
           big: '«من قرأ سورة الكهف في يوم الجمعة أضاء له من النور ما بين الجمعتين»\nرواه الحاكم والبيهقي، وصحّحه الألباني', payload: 'quran:18'));
     }
+    // the salawat: once a day if chosen, and twice on Friday (morning and after asr)
+    const salawatBig = 'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ';
+    if (isFriday(day) && s.salawatFriday) {
+      const big = '$salawatBig\n\n«إنّ من أفضل أيامكم يوم الجمعة… فأكثروا عليّ من الصلاة فيه، فإن صلاتكم معروضة عليّ»\nرواه أبو داود والنسائي وابن ماجه، وصحّحه الألباني';
+      c.add(Ping(PingKind.salawat, fajr.add(const Duration(hours: 3)), 'الصلاة على النبي ﷺ', 'يوم الجمعة، أكثِر من الصلاة على النبي', big: big, payload: 'salawat'));
+      c.add(Ping(PingKind.salawat, asr.add(const Duration(minutes: 45)), 'الصلاة على النبي ﷺ', 'ما زال في الجمعة وقت للصلاة على النبي', big: big, payload: 'salawat'));
+    } else if (s.salawatDaily) {
+      c.add(Ping(PingKind.salawat, dhuhr.add(const Duration(minutes: 90)), 'الصلاة على النبي ﷺ', 'صلِّ على النبي، يصلِّ الله عليك بها عشرًا',
+          big: '$salawatBig\n\n«من صلّى عليّ واحدةً صلّى الله عليه بها عشرًا»\nرواه مسلم', payload: 'salawat'));
+    }
     if (isFriday(day) && s.fridayHour) {
       c.add(Ping(PingKind.fridayHour, maghrib.subtract(const Duration(minutes: 50)), 'آخر ساعة من الجمعة', 'ساعة يُرجى فيها الإجابة، ادعُ بما تحب',
           big: '«يوم الجمعة ثنتا عشرة ساعة… فالتمسوها آخر ساعة بعد العصر»\nرواه أبو داود والنسائي', payload: 'dua'));
     }
     if (s.wirdReminder && wird != null && wird.active && wird.leftToday > 0) {
-      c.add(Ping(PingKind.wird, isha.add(const Duration(minutes: 25)), 'وِردك من الختمة', 'فاضل ${arabicNum(wird.leftToday)} ${wird.leftToday == 1 ? 'صفحة' : 'صفحات'} النهارده',
+      c.add(Ping(PingKind.wird, isha.add(const Duration(minutes: 25)), 'وِردك من الختمة', 'فاضل ${countAr(wird.leftToday, 'صفحة', 'صفحتين', 'صفحات')} النهارده',
           payload: 'khatma'));
     }
 
@@ -149,12 +167,12 @@ class Planner {
     }
     if (m == 9 && d == 20) {
       add(eve, 'العشر الأواخر', 'الليلة تبدأ العشر الأواخر، التمسوا ليلة القدر',
-          'اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي\nرواه الترمذي، وعلّمه النبي ﷺ لعائشة رضي الله عنها لليلة القدر');
+          'اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي\nرواه ابن ماجه (3850)، والترمذي (3513) بزيادة «كريم»، وعلّمه النبي ﷺ لعائشة رضي الله عنها لليلة القدر');
     }
     // the white days (13, 14, 15), except Ramadan and Dhul-Hijjah (13 is a day of tashriq)
     if (tomorrow.hDay == 13 && tomorrow.hMonth != 9 && tomorrow.hMonth != 12) {
       add(eve, 'بكرة أول الأيام البيض', 'صيام 13 و14 و15 من الشهر',
-          '«صيام ثلاثة أيام من كل شهر صيامُ الدهر كله»\nمتفق عليه، وتعيينها بالأيام البيض عند الترمذي والنسائي',
+          '«صيام ثلاثة أيام من كل شهر صيام الدهر، وأيام البيض صبيحة ثلاث عشرة وأربع عشرة وخمس عشرة»\nرواه النسائي (2420)',
           k: PingKind.whiteDays);
     }
     return out;
@@ -165,7 +183,7 @@ class Planner {
 String adhkarDigest(Chapter c, {int limit = 3600}) {
   final b = StringBuffer();
   for (final d in c.items) {
-    final line = '${d.text}${d.count > 1 ? ' (${arabicNum(d.count)} ${d.count <= 10 ? 'مرات' : 'مرة'})' : ''}\n— ${d.source}\n\n';
+    final line = '${d.text}${d.count > 1 ? ' (${countAr(d.count, 'مرة', 'مرتين', 'مرات')})' : ''}\n— ${d.source}\n\n';
     if (b.length + line.length > limit) break;
     b.write(line);
   }

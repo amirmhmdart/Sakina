@@ -4,9 +4,12 @@ plate, docs/day/raw/cover/cover_s26_w9.png, 1536×1024 with 80 px of padding top
 seven seconds before asr, and the watch already ringing the asr adhan, as built.
 Output: docs/day/raw/cover_plate.png (read by test/cover_test.dart).
 
-usage: python tool/key_cover.py   (numpy + OpenCV; the photo-region-upscale env has both)
+usage: python tool/key_cover.py [watch face] [output]   (numpy + OpenCV; the photo-region-upscale env has both)
+Google Play's feature graphic: python tool/key_cover.py screen_watch_fajr_home.png cover_plate_play.png
+(the watch counts down to fajr like the phone does, so both tell the same moment)
 """
 import os
+import sys
 
 import cv2
 import numpy as np
@@ -45,7 +48,9 @@ wp = cv2.warpPerspective(shot, M, (W, H), flags=cv2.INTER_LANCZOS4).astype(np.fl
 # watch: the green circle's box
 ys, xs = np.nonzero(watch)
 x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
-face = cv2.imread(os.path.join(RAW, 'screen_watch_fajr.png'))
+FACE = sys.argv[1] if len(sys.argv) > 1 else 'screen_watch_fajr.png'
+OUT = sys.argv[2] if len(sys.argv) > 2 else 'cover_plate.png'
+face = cv2.imread(os.path.join(RAW, FACE))
 face = cv2.resize(face, (x1 - x0 + 5, y1 - y0 + 5), interpolation=cv2.INTER_AREA)
 wl = np.zeros_like(P)
 wl[y0 - 2:y0 - 2 + face.shape[0], x0 - 2:x0 - 2 + face.shape[1]] = face
@@ -57,5 +62,5 @@ o = o * (1 - wm[..., None]) + wl * 0.97 * wm[..., None]
 # no green spill left on the edges
 sp = np.clip(o[..., 1] - np.maximum(o[..., 0], o[..., 2]), 0, None)
 o[..., 1] -= sp * 0.95
-cv2.imwrite(os.path.join(RAW, 'cover_plate.png'), np.clip(o, 0, 255).astype(np.uint8))
-print('cover_plate.png', W, 'x', H, 'phone', tl, tr, br, bl, 'watch', (x0, y0, x1, y1))
+cv2.imwrite(os.path.join(RAW, OUT), np.clip(o, 0, 255).astype(np.uint8))
+print(OUT, W, 'x', H, 'phone', tl, tr, br, bl, 'watch', (x0, y0, x1, y1))

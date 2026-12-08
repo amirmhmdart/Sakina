@@ -55,6 +55,8 @@ class QuranMeta {
   static int pageOf(int s, int a) => _indexOf(pages, s, a) + 1;
   static int juzOf(int s, int a) => _indexOf(juzs, s, a) + 1;
   static int hizbOf(int s, int a) => _indexOf(quarters, s, a) ~/ 4 + 1;
+  /// 0..3: which quarter of its hizb (none, ¼, ½, ¾).
+  static int quarterOf(int s, int a) => _indexOf(quarters, s, a) % 4;
 
   /// The ayat on a page (1-based page), as (surah, ayah) pairs in reading order.
   static List<(int, int)> ayatOn(int page, List<Surah> all) {
@@ -80,6 +82,14 @@ String arabicDigits(int n) => n.toString();
 /// «دقيقة» as said after a number: 3–10 take «دقايق», the rest «دقيقة».
 String minWord(int n) => n >= 3 && n <= 10 ? 'دقايق' : 'دقيقة';
 
+/// A count with its noun the way Arabic says it: 1 → «ساعة»، 2 → «ساعتين»، 3–10 → «3 ساعات»، 11+ → «11 ساعة».
+String countAr(int n, String one, String two, String few) => switch (n) {
+      1 => one,
+      2 => two,
+      <= 10 => '$n $few',
+      _ => '$n $one',
+    };
+
 /// Inside the mushaf only (the ayah ornament and the page number, as printed): 0–9.
 String mushafDigits(int n) {
   const d = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -87,6 +97,43 @@ String mushafDigits(int n) {
 }
 
 /// Where the reader stopped: the exact ayah, saved while reading (surah reader and mushaf).
+/// «آية اليوم» (Today and the home-screen widget): complete ayat, chosen for calm and hope.
+const ayahPicks = [
+  (13, 28), (94, 5), (94, 6), (2, 152), (93, 5), (93, 3), (3, 139), (2, 153), (2, 45), (14, 7), (20, 25),
+  (33, 41), (55, 13), (3, 8), (2, 201), (29, 69), (65, 3), (40, 60), (39, 53), (25, 74), (20, 46), (2, 186),
+];
+
+/// The day's pick (the same all day, a new one each day).
+int ayahPickOf(DateTime day) => day.difference(DateTime(day.year)).inDays % ayahPicks.length;
+
+/// The stop you set by hand («علّم وقفتي هنا» on an ayah): it stays put while you read or look
+/// around elsewhere, until you move it or take it off. «كمّل» and the «وقفت هنا» ribbon follow it
+/// when it's there; the khatma keeps counting from [ReadMark] (where you actually read).
+class StopPin {
+  static final notifier = ValueNotifier<ReadMark?>(null);
+  static const key = 'read.pin';
+
+  static Future<ReadMark?> load() async {
+    final v = (await SharedPreferences.getInstance()).getString(key);
+    if (v == null) return notifier.value = null;
+    final p = v.split(':').map(int.parse).toList();
+    return notifier.value = ReadMark(p[0], p[1], DateTime.fromMillisecondsSinceEpoch(p[2]));
+  }
+
+  static Future<void> set(int s, int a) async {
+    final m = ReadMark(s, a, DateTime.now());
+    notifier.value = m;
+    await (await SharedPreferences.getInstance()).setString(key, '$s:$a:${m.at.millisecondsSinceEpoch}');
+  }
+
+  static Future<void> clear() async {
+    notifier.value = null;
+    await (await SharedPreferences.getInstance()).remove(key);
+  }
+
+  static bool isAt(int s, int a) => notifier.value?.s == s && notifier.value?.a == a;
+}
+
 class ReadMark {
   ReadMark(this.s, this.a, this.at);
   final int s;
@@ -105,16 +152,36 @@ class ReadMark {
       notifier.value = s == null ? null : ReadMark(s, 1, DateTime.now());
       return notifier.value;
     }
-    final p = v.split(':').map(int.parse).toList();
-    return notifier.value = ReadMark(p[0], p[1], DateTime.fromMillisecondsSinceEpoch(p[2]));
+    final p = v.split(':').map(int.tryParse).toList();
+    if (p.length != 3 || p.any((value) => value == null)) return notifier.value = null;
+    return notifier.value = ReadMark(p[0]!, p[1]!, DateTime.fromMillisecondsSinceEpoch(p[2]!));
   }
 
-  static Future<void> save(int s, int a) async {
-    final m = ReadMark(s, a, DateTime.now());
+  static void Function()? onSaved;
+
+  static Future<void> save(int s, int a, {DateTime? at}) async {
+    final m = ReadMark(s, a, at ?? DateTime.now());
     notifier.value = m;
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_key, '$s:$a:${m.at.millisecondsSinceEpoch}');
     await sp.setInt('quran.last', s);
+    onSaved?.call();
+  }
+
+  static Future<bool> applyWearPosition(String payload) async {
+    final parts = payload.split(':').map(int.tryParse).toList();
+    if (parts.length != 3 || parts.any((p) => p == null)) return false;
+    final (s, a, epoch) = (parts[0]!, parts[1]!, parts[2]!);
+    if (s < 1 || s > 114 || a < 1 || epoch <= 0) return false;
+    if (a > (await Quran.load())[s - 1].ayat.length) return false;
+    await QuranMeta.load();
+    if (notifier.value == null) await load();
+    final at = DateTime.fromMillisecondsSinceEpoch(epoch);
+    final current = notifier.value;
+    if (current != null && !at.isAfter(current.at)) return false;
+    await save(s, a, at: at);
+    await (await SharedPreferences.getInstance()).setInt('mushaf.last', QuranMeta.pageOf(s, a));
+    return true;
   }
 
   /// "من شوية" / "من 3 ساعات" / "امبارح" / "من 4 أيام".
@@ -122,9 +189,9 @@ class ReadMark {
     final d = DateTime.now().difference(at);
     if (d.inMinutes < 10) return 'من شوية';
     if (d.inHours < 1) return 'من ${arabicDigits(d.inMinutes)} ${minWord(d.inMinutes)}';
-    if (d.inHours < 24) return d.inHours == 1 ? 'من ساعة' : 'من ${arabicDigits(d.inHours)} ساعات';
+    if (d.inHours < 24) return 'من ${countAr(d.inHours, 'ساعة', 'ساعتين', 'ساعات')}';
     if (d.inDays == 1) return 'امبارح';
-    return 'من ${arabicDigits(d.inDays)} أيام';
+    return 'من ${countAr(d.inDays, 'يوم', 'يومين', 'أيام')}';
   }
 }
 
@@ -209,6 +276,15 @@ class KhatmaPlan {
     dayKey = _today();
     dayStartPage = page;
     dayTarget = ((pages - page + 1) / daysLeft).ceil().clamp(1, pages);
+  }
+
+  /// Adjust the deadline without moving the reading stop or changing today's starting page.
+  Future<void> redistribute(int page, {int extraDays = 0}) async {
+    await sync(page);
+    days += extraDays;
+    final alreadyRead = readToday(page);
+    dayTarget = (alreadyRead + ((pages - page + 1) / daysLeft).ceil()).clamp(1, pages);
+    await save();
   }
 
   /// Call with the page of your current stop; rolls the daily wird over at midnight.

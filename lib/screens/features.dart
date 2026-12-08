@@ -34,9 +34,40 @@ class Store {
   }
 }
 
-Future<void> shareApp() => SharePlus.instance.share(ShareParams(
-      text: 'سكينة: مواقيت الصلاة بالدقيقة، والأذان بأصوات كبار المؤذنين، وحصن المسلم والقرآن بأصوات كبار القرّاء. من غير إعلانات.\n"الدال على الخير كفاعله"',
-    ));
+const sakinaPlayUrl = 'https://play.google.com/store/apps/details?id=app.sakina.app';
+const sakinaPhoneTestUrl = 'https://play.google.com/apps/internaltest/4701700006285454466';
+const sakinaWearTestUrl = 'https://play.google.com/apps/internaltest/4697836162371306847';
+
+Future<void> shareApp(BuildContext context, {bool watch = false}) => showModalBottomSheet<void>(
+  context: context,
+  builder: (sheetContext) => SafeArea(child: Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Ico('share', size: 25, color: SK.candle),
+      const SizedBox(height: 8),
+      Text(watch ? 'شارك سكينة على الساعة' : 'شارك سكينة', style: SK.t(21)),
+      ListTile(
+        leading: const Icon(Icons.shop_outlined),
+        title: const Text('شارك رابط Google Play'),
+        subtitle: const Text('صفحة سكينة على المتجر'),
+        onTap: () => SharePlus.instance.share(ShareParams(text: watch
+            ? 'سكينة على Wear OS ⌚ · الصلاة والقرآن والأذكار على معصمك.\n$sakinaPlayUrl'
+            : 'سكينة 🤍 · الصلاة والقرآن والأذكار من غير إعلانات.\n$sakinaPlayUrl')),
+      ),
+      ListTile(
+        leading: const Icon(Icons.science_outlined),
+        title: const Text('شارك دعوة الاختبار الداخلي'),
+        subtitle: const Text('للحسابات المضافة إلى قائمة المختبرين'),
+        onTap: () => SharePlus.instance.share(ShareParams(text:
+          'جرّب سكينة ${watch ? 'على ساعتك ⌚' : 'على موبايلك 🤍'}\n'
+          '١. افتح رابط الاختبار بحساب Google الموجود في قائمة المختبرين.\n'
+          '٢. اضغط Become a tester.\n'
+          '٣. افتح صفحة سكينة على Google Play وثبّت التطبيق${watch ? ' على الساعة' : ''}.\n\n'
+          '${watch ? sakinaWearTestUrl : sakinaPhoneTestUrl}\n$sakinaPlayUrl')),
+      ),
+    ]),
+  )),
+);
 
 Widget _rowCard(List<Widget> rows) => Glass(
       radius: 22,
@@ -187,6 +218,19 @@ class _KhatmaScreenState extends State<KhatmaScreen> {
                   ),
                 ]),
                 const SizedBox(height: 18),
+                if (!fin)
+                  GlassButton('ظبّط باقي الختمة', onTap: () async {
+                    final extra = await showModalBottomSheet<int>(
+                      context: context,
+                      builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        ListTile(title: const Text('وزّع المتبقي على المدة الحالية'), onTap: () => Navigator.pop(sheet, 0)),
+                        ListTile(title: const Text('مدّ الختمة أسبوع'), onTap: () => Navigator.pop(sheet, 7)),
+                      ])),
+                    );
+                    if (extra == null) return;
+                    await p.redistribute(page, extraDays: extra);
+                    await _load();
+                  }),
                 Text('ختمة جديدة', style: SK.t(12, c: SK.text3)),
                 const SizedBox(height: 8),
                 _durations(fin ? null : p.days),
@@ -771,7 +815,7 @@ class _SadaqaScreenState extends State<SadaqaScreen> {
           padding: const EdgeInsets.all(18),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('اتصدّقت لحد دلوقتي', style: SK.t(12.5, c: SK.text3)), Text(total.toStringAsFixed(0), style: SK.t(38, w: FontWeight.w200, c: SK.candle))])),
-            SizedBox(width: 150, child: Text('"ما نقصت صدقة من مال" · رواه مسلم', style: SK.t(12, c: SK.text2, h: 1.6))),
+            SizedBox(width: 150, child: Text('«ما نقصت صدقة من مال» · رواه مسلم', style: SK.t(12, c: SK.text2, h: 1.6))),
           ]),
         ),
         const SizedBox(height: 12),

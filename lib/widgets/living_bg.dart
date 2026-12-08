@@ -76,6 +76,15 @@ class _PaintingState extends State<_Painting> with SingleTickerProviderStateMixi
   @override
   void initState() {
     super.initState();
+    _tiltOn();
+    Sky.foreground.addListener(_tiltFollow);
+    widget.scroll?.addListener(_onScroll);
+  }
+
+  /// The tilt sensor runs only while the app is in front: away, it's switched off (it used to keep
+  /// waking the phone ~60 times a second in the background).
+  void _tiltOn() {
+    if (_sub != null || !Sky.foreground.value) return;
     try {
       _sub = accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval).listen((e) {
         _target = Offset((e.x / 6).clamp(-1, 1), ((e.y - 6) / 6).clamp(-1, 1));
@@ -83,7 +92,15 @@ class _PaintingState extends State<_Painting> with SingleTickerProviderStateMixi
         if ((n - _tilt.value).distance > 0.004) _tilt.value = n;
       }, onError: (_) {}, cancelOnError: true);
     } catch (_) {}
-    widget.scroll?.addListener(_onScroll);
+  }
+
+  void _tiltFollow() {
+    if (Sky.foreground.value) {
+      _tiltOn();
+    } else {
+      _sub?.cancel();
+      _sub = null;
+    }
   }
 
   void _onScroll() {
@@ -102,6 +119,7 @@ class _PaintingState extends State<_Painting> with SingleTickerProviderStateMixi
 
   @override
   void dispose() {
+    Sky.foreground.removeListener(_tiltFollow);
     _sub?.cancel();
     widget.scroll?.removeListener(_onScroll);
     _breath.dispose();

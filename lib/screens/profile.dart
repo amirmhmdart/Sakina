@@ -5,9 +5,9 @@ import '../data/settings.dart';
 import '../theme.dart';
 import '../widgets/ico.dart';
 import '../widgets/living_bg.dart';
-import 'adhan_voices.dart';
 import '../data/quran.dart';
 import '../services/account.dart';
+import '../services/app_version.dart';
 import 'about.dart';
 import 'auth.dart';
 import 'features.dart';
@@ -43,9 +43,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 2) return 'دلوقتي';
-    if (d.inHours < 1) return 'من ${d.inMinutes} ${minWord(d.inMinutes)}';
-    if (d.inDays < 1) return 'من ${d.inHours} ساعة';
-    return 'من ${d.inDays} يوم';
+    if (d.inHours < 1) return 'من ${countAr(d.inMinutes, 'دقيقة', 'دقيقتين', 'دقايق')}';
+    if (d.inDays < 1) return 'من ${countAr(d.inHours, 'ساعة', 'ساعتين', 'ساعات')}';
+    return 'من ${countAr(d.inDays, 'يوم', 'يومين', 'أيام')}';
   }
 
   Future<void> _confirmDelete() async {
@@ -223,64 +223,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
           SliverToBoxAdapter(
             child: Sheet(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                // First visit: an invitation instead of three cold zeros.
-                if (s.totalPrayed == 0 && s.streak == 0)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(22),
-                      gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [SK.candle.withValues(alpha: 0.12), Colors.white.withValues(alpha: 0.03)]),
-                      border: Border.all(color: SK.candle.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(children: [
-                      const Ico('flame', size: 26, color: SK.candle),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('ابدأ سجلّك النهارده', style: SK.t(17)),
-                          const SizedBox(height: 2),
-                          Text('علّم على كل صلاة تصلّيها من تحت، وسكينة هتعدّلك الأيام المتتالية من غير ما تفكّر.', style: SK.t(12.5, c: SK.text2, h: 1.6)),
-                        ]),
-                      ),
-                    ]),
-                  )
-                else
-                  Row(children: [
-                    stat('${s.streak}', 'يوم متتالي\nبالخمس صلوات', 'flame'),
-                    const SizedBox(width: 8),
-                    stat('$prayedNow/5', 'صلوات\nالنهارده', 'check'),
-                    const SizedBox(width: 8),
-                    stat('${s.totalPrayed}', 'صلاة سجّلتها\nمن البداية', 'star'),
-                  ]),
-                const SizedBox(height: 12),
-                // today's five, as a calm row of lights
+                _account(),
+                const SizedBox(height: 14),
                 Glass(
-                  radius: 22,
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                    for (final p in [Prayer.fajr, Prayer.dhuhr, Prayer.asr, Prayer.maghrib, Prayer.isha])
-                      GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          s.markPrayed(p.name, !(s.prayedToday[p.name] ?? false));
-                          setState(() {});
-                        },
-                        child: Column(children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            width: 34,
-                            height: 34,
+                  radius: 24,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('متابعة الصلاة', style: SK.t(19, c: SK.candle)),
+                    const SizedBox(height: 5),
+                    Text('سجّلت ${arabicDigits(prayedNow)} من ٥ صلوات النهارده', style: SK.t(14)),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      for (var i = 0; i < 5; i++)
+                        Expanded(
+                          child: Container(
+                            height: 4,
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
                             decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: (s.prayedToday[p.name] ?? false) ? SK.candle.withValues(alpha: 0.9) : Colors.white.withValues(alpha: 0.06),
-                              border: Border.all(color: Colors.white24),
-                              boxShadow: (s.prayedToday[p.name] ?? false) ? [BoxShadow(color: SK.candle.withValues(alpha: 0.5), blurRadius: 14)] : null,
+                              color: i < prayedNow ? SK.candle : SK.text3.withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(4),
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(prayerNames[p]!, style: SK.t(11.5, c: SK.text2)),
-                        ]),
+                        ),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text('اضغط على الصلاة بعد ما تصلّيها. اضغط تاني لو علّمت عليها بالغلط.', style: SK.t(12, c: SK.text2)),
+                    for (final p in [Prayer.fajr, Prayer.dhuhr, Prayer.asr, Prayer.maghrib, Prayer.isha])
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Ico(s.prayedToday[p.name] == true ? 'check' : 'circle',
+                          color: s.prayedToday[p.name] == true ? SK.candle : SK.text3),
+                        title: Text(prayerNames[p]!),
+                        trailing: Text(s.prayedToday[p.name] == true ? 'اتسجّلت' : 'سجّل الصلاة', style: SK.t(12, c: SK.text2)),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          s.markPrayed(p.name, s.prayedToday[p.name] != true);
+                          setState(() {});
+                        },
                       ),
+                    Text('${arabicDigits(s.streak)} يوم متتالي بالخمس صلوات · ${arabicDigits(s.totalPrayed)} صلاة مسجّلة من البداية', style: SK.t(12, c: SK.text3)),
                   ]),
                 ),
                 const SizedBox(height: 12),
@@ -291,23 +273,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(width: 8),
                   stat(arabicDigits(s.tasbihTotal), 'تسبيحة\nفي السبحة', 'beads'),
                 ]),
-                Padding(padding: const EdgeInsets.fromLTRB(8, 16, 8, 6), child: Text('حسابك', style: SK.t(12, c: SK.text3))),
-                _account(),
                 Padding(padding: const EdgeInsets.fromLTRB(8, 16, 8, 6), child: Text('إعداداتك', style: SK.t(12, c: SK.text3))),
                 group([
-                  row('sound', 'صوت الأذان', voiceTitle(s.adhanVoice), () => push(const AdhanVoicesScreen())),
-                  row('bell', 'الأذان والإقامة والتنبيهات', '', () => push(const AlertsSettings())),
-                  row('sliders', 'طريقة الحساب ودقة المواقيت', methods[s.method] ?? '', () => push(const CalcSettings())),
-                  row('pin', 'الموقع', s.city, () => push(const LocationSettings())),
+                  row('gear', 'إعدادات سكينة', 'الأذان والمواقيت والمظهر', () => push(const SettingsHome())),
                 ]),
                 Padding(padding: const EdgeInsets.fromLTRB(8, 16, 8, 6), child: Text('أكتر', style: SK.t(12, c: SK.text3))),
                 group([
                   row('loop', 'قضاء الصلوات', 'فاضل ${s.qada.fold(0, (a, b) => a + b)}', () => push(const QadaScreen())),
-                  row('share', 'شارك سكينة', 'الدال على الخير كفاعله', shareApp),
+                  row('share', 'شارك سكينة', 'رابط المتجر ودعوة الاختبار', () => shareApp(context)),
                   row('info', 'عن سكينة', 'المطوّر، والتواصل، والمصادر', () => push(const AboutScreen())),
                 ]),
                 const SizedBox(height: 16),
-                Center(child: Text('سكينة ${arabicDigitsStr(appVersion)} · من غير إعلانات، ومن غير تتبّع', style: SK.t(11, c: SK.text3))),
+                Center(child: Text('سكينة ${arabicDigitsStr(AppVersion.installed ?? '')} · من غير إعلانات، ومن غير تتبّع', style: SK.t(11, c: SK.text3))),
               ]),
             ),
           ),

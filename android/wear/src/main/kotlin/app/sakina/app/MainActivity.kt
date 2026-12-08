@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,7 +100,8 @@ class MainActivity : ComponentActivity() {
         val cold = savedInstanceState == null
         // a reminder's «اقرأ» opens straight on its adhkar chapter
         val chapter = intent.getIntExtra("chapter", -1).takeIf { it >= 0 }
-        setContent { Rtl { Root(splash = cold && chapter == null, chapter = chapter) } }
+        val openWird = intent.getStringExtra("section") == "wird"
+        setContent { Rtl { Root(splash = cold && chapter == null && !openWird, chapter = chapter, openWird = openWird) } }
     }
 }
 
@@ -108,9 +110,55 @@ class MainActivity : ComponentActivity() {
 fun Rtl(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
 
 @Composable
-fun Root(splash: Boolean, chapter: Int? = null) {
+fun Root(splash: Boolean, chapter: Int? = null, openWird: Boolean = false) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("sakina_release_notes", android.content.Context.MODE_PRIVATE) }
+    val version = remember {
+        @Suppress("DEPRECATION")
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
+    }
+    val notesKey = "seen_$version"
     var showSplash by remember { mutableStateOf(splash) }
-    if (showSplash) Splash { showSplash = false } else App(chapter)
+    var showNotes by remember { mutableStateOf(chapter == null && !openWird && !prefs.getBoolean(notesKey, false)) }
+    when {
+        showSplash -> Splash { showSplash = false }
+        showNotes -> WatchWhatsNew(version) {
+            prefs.edit().putBoolean(notesKey, true).apply()
+            showNotes = false
+        }
+        else -> App(chapter, openWird)
+    }
+
+}
+
+@Composable
+private fun WatchWhatsNew(version: String, close: () -> Unit) {
+    BackHandler(onBack = close)
+    val cards = listOf(
+        "شارك سكينة من الساعة" to "من إعدادات الساعة، شارك رابط المتجر أو دعوة الاختبار.",
+        "القرآن على الساعة" to "افتح القرآن من الأذكار، وكمّل من آخر آية محفوظة.",
+        "عبارة متجددة مع الأذان" to "وسّع إشعار الأذان لقراءة عبارة الصلاة ومصدرها لو كانت آية أو حديث.",
+        "أذكار أكتر" to "اقرأ أذكار الصباح والمساء والنوم ومجموعات الأدعية من الساعة.",
+        "قبل خروج الوقت" to "التذكير بيتخطّى الصلاة اللي علّمت عليها إنك صلّيتها.",
+        "مكان الساعة واختبار التنبيهات" to "راجع مصدر المواقيت وآخر مزامنة، وجرّب التنبيهات من إعدادات الساعة."
+    )
+    Sky(P.fajr, dim = 0.45f) {
+        ScalingLazyColumn(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 25.dp)
+        ) {
+            item { T("الجديد في $version", 18.sp, color = SK.candle) }
+            for ((title, body) in cards) item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).glass(16.dp).padding(horizontal = 11.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    T(title, 15.sp, color = SK.pearl)
+                    T(body, 13.sp, color = SK.text2, lineHeight = 18.sp)
+                }
+            }
+            item { Pill("افتح سكينة", primary = true, width = 126.dp, onClick = close) }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 0 · the logo, in one breath (~1 s)
@@ -159,17 +207,43 @@ fun Splash(done: () -> Unit) {
 private const val PAGES = 6
 
 @Composable
-fun App(openChapter: Int? = null) {
+fun App(openChapter: Int? = null, openWird: Boolean = false) {
     var chapter by remember { mutableStateOf(openChapter) }
+    var selectedDua by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // a page over the pager: «nahy», «place» (where the times are for), «tasbih» (pick a dhikr)
+    var sheet by remember { mutableStateOf(if (openWird) "wird" else null) }
     val pager = rememberPagerState { PAGES }
     // ticks every 20 s so the countdown and marks stay fresh
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(20_000); tick = System.currentTimeMillis() } }
 
+    selectedDua?.let { (chapterIndex, duaIndex) ->
+        BackHandler { selectedDua = null }
+        DhikrReader(chapterIndex, duaIndex) { selectedDua = null }
+        return
+    }
     if (chapter != null) {
         BackHandler { chapter = null }
         DhikrReader(chapter!!) { chapter = null }
         return
+    }
+    val ctx = LocalContext.current
+    // first run with no phone app: where to compute for, before anything else
+    if (tick > 0 && !Store.hasPlace(ctx) && sheet == null) {
+        Welcome(pickCity = { sheet = "place" }, done = { tick = System.currentTimeMillis() })
+        return
+    }
+    when (sheet) {
+        "nahy" -> { BackHandler { sheet = null }; NahyPage(); return }
+        "place" -> { BackHandler { sheet = null }; CityPicker { sheet = null; tick = System.currentTimeMillis() }; return }
+        "tasbih" -> { BackHandler { sheet = null }; TasbihPicker { sheet = null }; return }
+        "quran" -> { WristQuranLibrary { sheet = null }; return }
+        "wird" -> {
+            BackHandler { sheet = null }
+            val bookmark = remember { Store.quranPosition(ctx) ?: QuranPosition(1, 1, 0L) }
+            WristQuranReader(bookmark, keepBookmark = true) { sheet = null }
+            return
+        }
     }
     Box(Modifier.fillMaxSize().background(SK.bg)) {
         // pages move the watch's way (swipe right-to-left for the next one): a left-to-right swipe
@@ -178,12 +252,12 @@ fun App(openChapter: Int? = null) {
             HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
                 Rtl {
                     when (page) {
-                        0 -> Home(tick)
+                        0 -> Home(tick) { sheet = "nahy" }
                         1 -> Prayers(tick)
-                        2 -> Tasbih(pager.currentPage == 2)
-                        3 -> AdhkarList { chapter = it }
+                        2 -> Tasbih(pager.currentPage == 2) { sheet = "tasbih" }
+                        3 -> AdhkarList(openQuran = { sheet = "quran" }, openDua = { c, d -> selectedDua = c to d }) { chapter = it }
                         4 -> QiblaPage(pager.currentPage == 4)
-                        else -> AlertsPage()
+                        else -> AlertsPage(tick) { sheet = "place" }
                     }
                 }
             }
@@ -204,19 +278,37 @@ fun App(openChapter: Int? = null) {
 
 // ---------------------------------------------------------------- 1 · next prayer
 @Composable
-fun Home(tick: Long) {
+fun Home(tick: Long, openNahy: () -> Unit) {
     val ctx = LocalContext.current
     val (next, _) = Store.next(ctx, tick)
+    val nahy = Store.nahyNow(ctx, tick)
+    val prayerTimer = if (Store.on(ctx, "prayerTimer")) (Store.today(ctx) + next).minByOrNull {
+        kotlin.math.abs(it.at - tick)
+    }?.takeIf { tick >= it.at - 600_000L && tick < it.at + 600_000L } else null
     Sky(next.p, dim = 0.12f) {
-        Column(Modifier.fillMaxSize().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(dateLabel(), 14.sp, color = SK.text2)
+        Column(Modifier.fillMaxSize().padding(bottom = 18.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            // the date steps aside for «وقت نهي» (four lines don't fit a round face)
+            if (nahy == null) T(dateLabel(), 14.sp, color = SK.text2)
             Spacer(Modifier.height(2.dp))
             T(next.label, 20.sp, color = SK.candle)
-            T(clock(next.at), 54.sp, weight = FontWeight.ExtraLight, lineHeight = 56.sp)
-            Box(Modifier.glass(18.dp).padding(horizontal = 14.dp, vertical = 4.dp)) { T(inLabel(next.at, tick), 15.sp) }
-            if (!Store.hasPhoneState(ctx)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(clock(next.at), 54.sp, weight = FontWeight.ExtraLight, lineHeight = 56.sp)
+                Spacer(Modifier.width(5.dp))
+                T(ampm(next.at), 15.sp, color = SK.text2)
+            }
+            Box(Modifier.glass(18.dp).padding(horizontal = 14.dp, vertical = 4.dp)) { T(
+                prayerTimer?.let {
+                    val seconds = kotlin.math.abs(it.at - tick) / 1000
+                    val sign = if (it.at > tick) "−" else "+"
+                    "${it.label} $sign${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+                } ?: inLabel(next.at, tick), 15.sp
+            ) }
+            // «وقت نهي» while one of the three windows is on (the phone's chip on Today); a tap explains it
+            if (nahy != null) {
                 Spacer(Modifier.height(6.dp))
-                T("افتح سكينة على الموبايل مرة", 14.sp, color = SK.text2)
+                Box(Modifier.glass(16.dp, lit = true).clickable(onClick = openNahy).padding(horizontal = 12.dp, vertical = 3.dp)) {
+                    T("وقت نهي · يخلص بعد ${((nahy - tick) / 60_000).coerceAtLeast(1)} د", 13.sp, color = SK.candle)
+                }
             }
         }
     }
@@ -229,14 +321,16 @@ fun Prayers(tick: Long) {
     val haptic = LocalHapticFeedback.current
     var version by remember { mutableIntStateOf(0) }
     val slots = Store.today(ctx)
+    val sunrise = Store.sunrise(ctx)
     val (next, _) = Store.next(ctx, tick)
     // open centred on the next prayer (item 0 is the title)
-    val state = rememberScalingLazyListState(initialCenterItemIndex = (slots.indexOfFirst { it.p == next.p && it.at == next.at }.takeIf { it >= 0 } ?: 4) + 1)
+    val state = rememberScalingLazyListState(initialCenterItemIndex = (slots.indexOfFirst { it.p == next.p && it.at == next.at }.takeIf { it >= 0 } ?: 4).let { it + if (it >= 1) 2 else 1 })
     Sky(P.isha, dim = 0.3f) {
         ScalingLazyColumn(Modifier.fillMaxSize(), state = state, horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 26.dp)) {
             // the day's count is the title: the one number this page is for
             item { T("صلّيت ${Store.prayedCount(ctx)} من 5", 16.sp, color = SK.candle) }
-            for (s in slots) item(key = "${s.p}$version") {
+            for (s in slots) {
+            item(key = "${s.p}$version") {
                 val done = Store.prayed(ctx, s.p)
                 val isNext = s.p == next.p && s.at == next.at
                 val passed = s.at <= tick
@@ -261,6 +355,16 @@ fun Prayers(tick: Long) {
                     Spacer(Modifier.width(10.dp))
                     Check(done)
                 }
+            }
+            // sunrise, under fajr: the end of its time (no mark: it's not a prayer)
+            if (s.p == P.fajr) item(key = "sunrise") {
+                Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T("الشروق", 15.sp, color = SK.text2)
+                    Spacer(Modifier.weight(1f))
+                    T(clock(sunrise), 15.sp, color = SK.text2)
+                    Spacer(Modifier.width(36.dp))
+                }
+            }
             }
             item { T("اضغط على الصلاة بعد ما تصلّيها", 13.sp, color = SK.text2, modifier = Modifier.padding(top = 4.dp)) }
         }
@@ -292,22 +396,29 @@ fun EdgeRing(progress: Float) {
 private val tasbihCycle = listOf("سُبْحَانَ اللَّه" to 33, "الْحَمْدُ لِلَّه" to 33, "اللَّهُ أَكْبَر" to 34)
 
 @Composable
-fun Tasbih(active: Boolean) {
+fun Tasbih(active: Boolean, pick: () -> Unit) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    // the after-prayer hundred (33 + 33 + 34), or one dhikr from the phone's list (its own round)
+    val phrases = Store.tasbihPhrases(ctx)
+    val chosen = Store.tasbihPick(ctx).takeIf { it in phrases.indices }?.let { phrases[it] }
     var n by remember { mutableIntStateOf(Store.tasbih(ctx)) }
     var total by remember { mutableIntStateOf(Store.tasbihTotal(ctx)) }
+    var previous by remember { mutableStateOf<Int?>(null) }
     var acc by remember { mutableFloatStateOf(0f) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(active) { if (active) runCatching { focus.requestFocus() } }
 
-    // n counts through the 100 of the after-prayer tasbih: 33 + 33 + 34
-    val stage = when { n < 33 -> 0; n < 66 -> 1; else -> 2 }
-    val inStage = n - stage * 33
-    val goal = tasbihCycle[stage].second
+    val cycle = chosen == null
+    val stage = if (cycle) when { n < 33 -> 0; n < 66 -> 1; else -> 2 } else 0
+    val inStage = if (cycle) n - stage * 33 else n
+    val goal = if (cycle) tasbihCycle[stage].second else chosen!!.second
+    val words = if (cycle) tasbihCycle[stage].first else chosen!!.first
     fun add() {
-        val nx = (n + 1) % 100
-        val crossed = nx == 33 || nx == 66 || nx == 0
+        val round = if (cycle) 100 else goal
+        val nx = (n + 1) % round
+        val crossed = if (cycle) nx == 33 || nx == 66 || nx == 0 else nx == 0
+        previous = null
         n = nx; total++
         Store.setTasbih(ctx, n, 1)
         haptic.performHapticFeedback(if (crossed) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
@@ -323,19 +434,59 @@ fun Tasbih(active: Boolean) {
             contentAlignment = Alignment.Center,
         ) {
             EdgeRing(inStage.toFloat() / goal)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                T(tasbihCycle[stage].first, 23.sp, color = SK.lilacSoft, family = SK.dhikr)
+            Column(Modifier.padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // the words are the switch: a tap picks another dhikr
+                T(words, if (words.length > 22) 17.sp else 23.sp, color = SK.lilacSoft, family = SK.dhikr, lineHeight = 28.sp,
+                    modifier = Modifier.clickable(onClick = pick).padding(horizontal = 6.dp, vertical = 2.dp))
                 T("$inStage", 68.sp, weight = FontWeight.ExtraLight, lineHeight = 70.sp)
                 T("من $goal · المجموع $total", 14.sp, color = SK.text2)
                 Spacer(Modifier.height(4.dp))
-                T("من الأول", 14.sp, color = SK.lilac, modifier = Modifier.clickable { n = 0; Store.setTasbih(ctx, 0, 0) }.padding(8.dp))
+                T(if (previous == null) "إعادة العدّ" else "تراجع", 14.sp, color = SK.lilac,
+                    modifier = Modifier.clickable {
+                        val old = previous
+                        previous = if (old == null) n else null
+                        n = old ?: 0
+                        Store.setTasbih(ctx, n, 0)
+                    }.padding(8.dp))
             }
         }
     }
 }
 
+/** Pick the tasbih's dhikr: the after-prayer hundred, the phone's six, and the owner's own from the phone. */
+@Composable
+fun TasbihPicker(done: () -> Unit) {
+    val ctx = LocalContext.current
+    val phrases = Store.tasbihPhrases(ctx)
+    val now = Store.tasbihPick(ctx)
+    Sky(P.isha, dim = 0.5f) {
+        ScalingLazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 26.dp)) {
+            item { T("اختار الذكر", 16.sp, color = SK.candle) }
+            item { PickRow("بعد الصلاة", "33 · 33 · 34", now !in phrases.indices) { Store.setTasbihPick(ctx, -1); done() } }
+            for ((i, ph) in phrases.withIndex()) item {
+                PickRow(ph.first, "× ${ph.second}", i == now, dhikr = true) { Store.setTasbihPick(ctx, i); done() }
+            }
+            if (phrases.size == TASBIH_FIXED.size) item {
+                T("ذكر من عندك؟ اكتبه في تسبيح سكينة على الموبايل ويوصل هنا", 13.sp, color = SK.text2, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun PickRow(title: String, sub: String, on: Boolean, dhikr: Boolean = false, tap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(25.dp, lit = on).clickable(onClick = tap).padding(horizontal = 16.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    T(title, if (dhikr) 17.sp else 16.sp, weight = if (dhikr) FontWeight.Normal else FontWeight.SemiBold, family = if (dhikr) SK.dhikr else SK.plex,
+        align = androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.weight(1f))
+    if (sub.isNotEmpty()) { Spacer(Modifier.width(6.dp)); T(sub, 13.sp, color = SK.candle) }
+}
+
 // ---------------------------------------------------------------- 4 · adhkar (from the phone's sourced list)
-data class Dhikr(val text: String, val count: Int, val source: String)
+data class Dhikr(val text: String, val count: Int, val source: String) {
+    val key get() = "$source\n$text"
+}
 data class Chapter(val title: String, val items: List<Dhikr>)
 
 private var chaptersCache: List<Chapter>? = null
@@ -349,7 +500,7 @@ fun chapters(ctx: android.content.Context): List<Chapter> = chaptersCache ?: run
 }
 
 @Composable
-fun AdhkarList(open: (Int) -> Unit) {
+fun AdhkarList(openQuran: () -> Unit, openDua: (Int, Int) -> Unit, open: (Int) -> Unit) {
     val ctx = LocalContext.current
     val list = chapters(ctx)
     val hour = java.time.LocalTime.now().hour
@@ -357,15 +508,24 @@ fun AdhkarList(open: (Int) -> Unit) {
     val now = when { hour in 4..11 -> 0; hour in 14..19 -> 1; else -> 2 }
     Sky(P.isha, dim = 0.3f) {
         ScalingLazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 26.dp)) {
-            item { T("الأذكار", 16.sp, color = SK.candle) }
-            for ((i, c) in list.withIndex()) item {
+            item { T("الأذكار والأدعية", 16.sp, color = SK.candle) }
+            item { Toggle("القرآن", "اقرأ على الساعة", null, openQuran) }
+            val favourites = Store.favouriteDuas(ctx)
+            if (favourites.isNotEmpty()) item { T("مفضلة الأدعية", 14.sp, color = SK.candle) }
+            for ((c, chapter) in list.withIndex()) for ((d, dua) in chapter.items.withIndex()) {
+                if (dua.key in favourites) item {
+                    Toggle(chapter.title, dua.text.take(34), null) { openDua(c, d) }
+                }
+            }
+            for (i in (listOf(now) + list.indices).distinct().filter { it in list.indices }) item {
+                val c = list[i]
                 Row(
                     Modifier.fillMaxWidth().height(52.dp).glass(26.dp).clickable { open(i) }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     T(c.title, 18.sp, weight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    if (i == now) T("وقتها", 14.sp, color = SK.candle)
+                    if (i == now) T("وردك الآن", 13.sp, color = SK.candle)
                 }
             }
         }
@@ -373,13 +533,15 @@ fun AdhkarList(open: (Int) -> Unit) {
 }
 
 @Composable
-fun DhikrReader(index: Int, close: () -> Unit) {
+fun DhikrReader(index: Int, start: Int? = null, close: () -> Unit) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val c = chapters(ctx)[index]
-    var i by remember { mutableIntStateOf(0) }
-    var count by remember { mutableIntStateOf(0) }
+    val (savedIndex, savedCount) = remember(index, start) { if (start == null) Store.dhikrProgress(ctx, index) else start to 0 }
+    var i by remember(index) { mutableIntStateOf(savedIndex.coerceIn(0, c.items.lastIndex)) }
+    var count by remember(index) { mutableIntStateOf(savedCount.coerceIn(0, (c.items[i].count - 1).coerceAtLeast(0))) }
     val d = c.items[i]
+    var favourite by remember(d.key) { mutableStateOf(d.key in Store.favouriteDuas(ctx)) }
     val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
     LaunchedEffect(i) { state.scrollToItem(0) }
     Sky(P.fajr, dim = 0.45f) {
@@ -392,8 +554,24 @@ fun DhikrReader(index: Int, close: () -> Unit) {
                         count++
                         if (count >= d.count) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (i < c.items.size - 1) { i++; count = 0 } else close()
-                        } else haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (start != null) {
+                                close()
+                            } else if (i < c.items.lastIndex) {
+                                i++
+                                count = 0
+                                Store.saveDhikrProgress(ctx, index, i, count)
+                            } else {
+                                Store.saveDhikrProgress(ctx, index, 0, 0)
+                                when (c.title) {
+                                    "أذكار الصباح" -> Store.finishDhikr(ctx, "morning")
+                                    "أذكار المساء" -> Store.finishDhikr(ctx, "evening")
+                                }
+                                close()
+                            }
+                        } else {
+                            if (start == null) Store.saveDhikrProgress(ctx, index, i, count)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                     }
                 },
                 state = state,
@@ -403,6 +581,9 @@ fun DhikrReader(index: Int, close: () -> Unit) {
                 item { T("${c.title} · ${i + 1} من ${c.items.size}", 14.sp, color = SK.candle) }
                 item { T(d.text, 19.sp, family = SK.dhikr, lineHeight = 34.sp) }
                 item { T(d.source, 13.sp, color = SK.text2) }
+                item { Pill(if (favourite) "شيل من المفضلة" else "احفظ الدعاء", primary = false) {
+                    favourite = Store.toggleFavouriteDua(ctx, d)
+                } }
                 item { T(if (d.count > 1) "$count من ${d.count} · اضغط" else "اضغط للي بعده", 15.sp, color = SK.lilacSoft, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
@@ -419,11 +600,13 @@ fun QiblaPage(active: Boolean) {
         val sm = ctx.getSystemService(SensorManager::class.java)
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val m = FloatArray(9); val o = FloatArray(3)
+        val decl = Store.declination(ctx)
         val l = object : SensorEventListener {
             override fun onSensorChanged(e: SensorEvent) {
                 SensorManager.getRotationMatrixFromVector(m, e.values)
                 SensorManager.getOrientation(m, o)
-                heading = ((Math.toDegrees(o[0].toDouble()) + 360) % 360).toFloat()
+                // the sensor's north is magnetic: add the declination here, as the phone does
+                heading = ((Math.toDegrees(o[0].toDouble()) + decl + 360) % 360).toFloat()
             }
             override fun onAccuracyChanged(s: Sensor?, a: Int) {}
         }
@@ -467,12 +650,12 @@ fun QiblaPage(active: Boolean) {
             }
         }
         Column(Modifier.align(Alignment.Center).padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(if (heading == null) "—" else "${abs(diff).roundToInt()}°", 48.sp, weight = FontWeight.ExtraLight, lineHeight = 52.sp)
+            T(if (heading == null) "${qibla.roundToInt()}°" else "${abs(diff).roundToInt()}°", 48.sp, weight = FontWeight.ExtraLight, lineHeight = 52.sp)
             T(
-                when { heading == null -> "البوصلة مش متاحة"; aligned -> "في اتجاه القبلة"; diff > 0 -> "لِف يمين"; else -> "لِف شمال" },
+                when { heading == null -> "اتجاه القبلة من الشمال"; aligned -> "في اتجاه القبلة"; diff > 0 -> "لِف يمين"; else -> "لِف شمال" },
                 16.sp, color = if (aligned) SK.candle else SK.pearl,
             )
-            T("${qibla.roundToInt()}° · ${Store.distanceKm(ctx)} كم", 14.sp, color = SK.text2)
+            T(if (heading == null) Store.city(ctx) else "${qibla.roundToInt()}° · ${Store.distanceKm(ctx)} كم", 14.sp, color = SK.text2)
         }
     }
 }

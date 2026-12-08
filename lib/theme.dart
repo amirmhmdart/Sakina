@@ -101,7 +101,7 @@ class Glass extends StatelessWidget {
       );
 }
 
-/// The highlighted chip (the next adhan, a source): neutral glass (a transparent black with a lit edge)
+/// The highlighted chip (the next adhan, a source): neutral glass with a lit edge
 /// so it suits every sky; its text carries the sky's colour.
 class LilacGlass extends StatelessWidget {
   const LilacGlass({super.key, required this.child, this.radius = 22, this.padding = EdgeInsets.zero});
@@ -114,7 +114,7 @@ class LilacGlass extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black.withValues(alpha: 0.30), Colors.black.withValues(alpha: 0.42)]),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: 0.17), Colors.white.withValues(alpha: 0.055)]),
         ),
         child: child,
       );

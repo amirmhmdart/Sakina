@@ -1,6 +1,6 @@
-<!-- The status-bar mark, from the logo: the dome over «سكينة» and its four-point star. -->
+<!-- The status-bar mark: a mihrab (a dome with its arched niche cut out). Solid, no crossing lines, sized
+     to the 2..22 safe area so it sits with the system icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-  <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
-      android:pathData="M6.2,21.2V12.9C6.2,9.5 9.3,7.5 10.8,5.7C11.5,4.9 11.85,3.8 12,2.6C12.15,3.8 12.5,4.9 13.2,5.7C14.7,7.5 17.8,9.5 17.8,12.9V21.2"/>
-  <path android:fillColor="#FFFFFFFF" android:pathData="M12,9.3L12.85,12.15L15.7,13L12.85,13.85L12,16.7L11.15,13.85L8.3,13L11.15,12.15Z"/>
+  <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+      android:pathData="M4.6,21V12.4C4.6,8.8 8,6.9 10,5C10.95,4.1 11.6,3.15 12,2C12.4,3.15 13.05,4.1 14,5C16,6.9 19.4,8.8 19.4,12.4V21Z M8.9,18.4V13.9C8.9,12.1 10.2,11.1 11.05,10.25C11.45,9.85 11.8,9.35 12,8.8C12.2,9.35 12.55,9.85 12.95,10.25C13.8,11.1 15.1,12.1 15.1,13.9V18.4Z"/>
 </vector>

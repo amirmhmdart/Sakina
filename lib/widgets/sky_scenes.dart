@@ -80,7 +80,7 @@ class SkyScene {
     SkyScene('وردة الفجر', top: Color(0xFF130530), mid: Color(0xFF1E0B31), hor: Color(0xFF1A092C), body: Color(0xFFFF9FB3), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.309),
     SkyScene('الضحى', top: Color(0xFF081D2D), mid: Color(0xFF1A112C), hor: Color(0xFF180E29), body: Color(0xFFFFD9A0), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.309),
     SkyScene('العصر الكهرماني', top: Color(0xFF1B0B23), mid: Color(0xFF200E26), hor: Color(0xFF1B0B24), body: Color(0xFFFFB066), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.307),
-    SkyScene('الشمس الحمرا', top: Color(0xFF230515), mid: Color(0xFF1C0A1F), hor: Color(0xFF18081F), body: Color(0xFFFF6A3A), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.307),
+    SkyScene('الشمس الحمراء', top: Color(0xFF230515), mid: Color(0xFF1C0A1F), hor: Color(0xFF18081F), body: Color(0xFFFF6A3A), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.307),
     SkyScene('القمر الليلكي', top: Color(0xFF110724), mid: Color(0xFF170928), hor: Color(0xFF150825), body: Color(0xFFD9CCFF), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.306),
     SkyScene('الغروب النحاسي', top: Color(0xFF250619), mid: Color(0xFF2F091E), hor: Color(0xFF431126), body: Color(0xFFFF8A5C), kind: Body.sun, ground: Ground.dome, glow: 0.6, ix: 0.62, iy: 0.405, ir: 0.04, crest: 0.405),
     SkyScene('ضباب الخوخ', top: Color(0xFF331635), mid: Color(0xFF24133A), hor: Color(0xFF1E0E31), body: Color(0xFFFFB08A), kind: Body.sun, ground: Ground.dome, glow: 0.6, crest: 0.265),

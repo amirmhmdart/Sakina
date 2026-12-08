@@ -3,10 +3,9 @@ package app.sakina.app
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -35,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /*
  * What reaches the wrist (design: test/watch_alerts_preview_test.dart): the adhan per prayer,
@@ -93,34 +94,25 @@ fun CandleIcon(name: String, size: Dp = 32.dp) = Box(
 
 // ---------------------------------------------------------------- the adhan, full screen on the wrist
 class AdhanActivity : ComponentActivity() {
-    private var player: MediaPlayer? = null
+    // the adhan rings in its own service (WristAdhan); this screen leaves when it ends, or after 30 s
+    // (the sound and the notification carry on), so the watch goes back to its face and its battery
+    private val ended = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { finish() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val p = runCatching { P.valueOf(intent.getStringExtra("p") ?: "") }.getOrDefault(P.maghrib)
-        // the takbir from the watch's own speaker, when it's switched on; the screen stays while it plays
-        if (intent.getBooleanExtra("sound", false) && savedInstanceState == null) {
-            player = runCatching {
-                MediaPlayer().apply {
-                    setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    // looked up by name: the recording isn't in the public repo (see android/wear/NOT_INCLUDED.md)
-                    val id = resources.getIdentifier("takbir", "raw", packageName)
-                    resources.openRawResourceFd(id).use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
-                    setOnCompletionListener { finish() }
-                    prepare()
-                    start()
-                }
-            }.getOrNull()
-        }
-        // like the phone: the adhan screen leaves by itself (the notification stays), so the watch goes
-        // back to its face and its battery
-        window.decorView.postDelayed({ if (!isFinishing && player?.isPlaying != true) finish() }, 15_000)
-        window.decorView.postDelayed({ if (!isFinishing) finish() }, 40_000)
-        setContent { Rtl { AdhanScreen(p, stop = { stopSound(); finish() }) } }
+        androidx.core.content.ContextCompat.registerReceiver(this, ended, android.content.IntentFilter(WristAdhan.ENDED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        window.decorView.postDelayed({ if (!isFinishing && !WristAdhan.playing) finish() }, 30_000)
+        val preview = intent.getBooleanExtra("preview", false)
+        setContent { Rtl { AdhanScreen(p, stop = {
+            if (!preview) WristAdhan.stop(this, p)
+            finish()
+        }) } }
     }
 
-    private fun stopSound() { runCatching { player?.stop(); player?.release() }; player = null }
-    override fun onDestroy() { stopSound(); super.onDestroy() }
+    override fun onDestroy() { runCatching { unregisterReceiver(ended) }; super.onDestroy() }
 }
 
 @Composable
@@ -150,18 +142,8 @@ fun AdhanScreen(p: P, stop: () -> Unit) {
                 slot != null -> T("${clock(slot.at)} ${ampm(slot.at)}", 15.sp, color = SK.text2)
             }
             Spacer(Modifier.height(10.dp))
-            Pill("صلّيت", primary = true, width = 128.dp) {
-                Store.mark(ctx, p, true)
-                ctx.getSystemService(NotificationManager::class.java).cancel(AdhanAlarm.NOTE)
-                PhoneLink.refresh(ctx)
-                stop()
-            }
-            Spacer(Modifier.height(6.dp))
-            Pill("إيقاف", width = 128.dp) {
-                ctx.getSystemService(NotificationManager::class.java).cancel(AdhanAlarm.NOTE)
-                PhoneLink.stopPhoneAdhan(ctx)
-                stop()
-            }
+            // no «صلّيت» while it's still calling: the watch asks after the iqama instead
+            Pill("إيقاف", primary = true, width = 128.dp) { stop() }
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -177,8 +159,23 @@ class ReminderActivity : ComponentActivity() {
         val item = Store.items(this).firstOrNull { it.at == at && it.k == k }
             ?: intent.getStringExtra("title")?.let { Item(k ?: "", at, it, intent.getStringExtra("body") ?: "", intent.getStringExtra("big"), intent.getStringExtra("pl") ?: "") }
         if (item == null) { finish(); return }
-        window.decorView.postDelayed({ if (!isFinishing) finish() }, 45_000)
-        setContent { Rtl { ReminderScreen(item) { finish() } } }
+        val notificationId = intent.getIntExtra("notificationId", -1)
+        val close = {
+            if (notificationId >= 0) getSystemService(NotificationManager::class.java).cancel(notificationId)
+            finish()
+        }
+        setContent {
+            Rtl {
+                when (item.k) {
+                    "morning", "evening" -> DhikrReader(if (item.k == "morning") 0 else 1, close = close)
+                    "kahf" -> WristQuranReader(QuranPosition(18, 1, 0), keepBookmark = false, close)
+                    "wird" -> WristQuranReader(Store.quranPosition(this@ReminderActivity) ?: QuranPosition(1, 1, 0), keepBookmark = true, close)
+                    "fridayHour" -> DuaReminder(item, close)
+                    "tasbih" -> TasbihReminder()
+                    else -> ReminderScreen(item, close)
+                }
+            }
+        }
     }
 }
 
@@ -186,7 +183,7 @@ private fun skyOf(i: Item): P = when (i.k) {
     "morning", "sunrise" -> P.fajr
     "evening", "fridayHour" -> P.asr
     "kahf" -> P.dhuhr
-    "pre", "iqama", "end" -> i.prayer ?: P.isha
+    "pre", "iqama", "end", "ask" -> i.prayer ?: P.isha
     else -> P.isha
 }
 
@@ -198,45 +195,59 @@ private fun iconOf(k: String) = when (k) {
 @Composable
 fun ReminderScreen(i: Item, close: () -> Unit) {
     val ctx = LocalContext.current
-    val dismiss = {
-        ctx.getSystemService(NotificationManager::class.java).let { nm -> for (id in listOf(AdhanAlarm.NOTE_SOFT, 79, 80)) nm.cancel(id) }
-        close()
-    }
+    val dismiss = close
     when (i.k) {
         "pre" -> PreScreen(i)
-        "iqama" -> Sky(skyOf(i), dim = 0.45f) {
+        "iqama", "ask", "end" -> Sky(skyOf(i), dim = 0.45f) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CandleIcon("mihrab", 36.dp)
                 Spacer(Modifier.height(8.dp))
-                T("إقامة صلاة", 15.sp, color = SK.candle)
+                val label = when (i.k) { "iqama" -> "إقامة صلاة"; "end" -> "الوقت قرب يخلص"; else -> "صلّيت؟" }
+                T(label, 15.sp, color = SK.candle)
                 T(i.prayer?.let { p -> Store.today(ctx).firstOrNull { it.p == p }?.label ?: p.ar } ?: "", 30.sp, weight = FontWeight.Light, lineHeight = 38.sp)
                 Spacer(Modifier.height(10.dp))
                 Pill("صلّيت", primary = true, width = 128.dp) {
-                    i.prayer?.let { Store.mark(ctx, it, true); PhoneLink.refresh(ctx) }
+                    if (i.day == Store.today()) {
+                        i.prayer?.let { Store.mark(ctx, it, true); PhoneLink.refresh(ctx) }
+                    }
                     dismiss()
                 }
             }
         }
         else -> Sky(skyOf(i), dim = 0.55f) {
-            val chapter = when (i.k) { "morning" -> 0; "evening" -> 1; else -> null }
-            // the adhkar show their first words, from the watch's own sourced list
-            val first = chapter?.let { c -> chapters(ctx).getOrNull(c)?.items?.firstOrNull { !it.text.startsWith("اللَّهُ لَا إِلَٰهَ") && !it.text.startsWith("قُلْ") } }
-            Column(Modifier.fillMaxSize().padding(horizontal = 26.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                CandleIcon(iconOf(i.k))
-                Spacer(Modifier.height(6.dp))
-                T(i.title, 19.sp, weight = FontWeight.SemiBold, lineHeight = 24.sp)
-                Spacer(Modifier.height(3.dp))
-                if (first != null) {
-                    T(first.text.let { t -> if (t.length <= 90) t else t.take(90).substringBeforeLast(' ').trimEnd('،', ' ') + " …" }, 16.sp, family = SK.dhikr, color = SK.pearl, lineHeight = 26.sp, modifier = Modifier.heightIn(max = 54.dp))
-                    T(first.source, 12.sp, color = SK.text3)
-                } else {
-                    T(i.body, 15.sp, color = SK.text2, lineHeight = 21.sp)
+            ScalingLazyColumn(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                item { CandleIcon(iconOf(i.k)) }
+                item { T(i.title, 19.sp, weight = FontWeight.SemiBold, lineHeight = 24.sp) }
+                item { T(i.big ?: i.body, 16.sp, color = SK.text2, lineHeight = 25.sp) }
+                item { Pill("إغلاق", primary = true, width = 118.dp, onClick = dismiss) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuaReminder(i: Item, close: () -> Unit) {
+    val ctx = LocalContext.current
+    var chapter by remember { mutableStateOf<Int?>(null) }
+    BackHandler { if (chapter != null) chapter = null else close() }
+    chapter?.let { DhikrReader(it) { chapter = null }; return }
+    Sky(skyOf(i), dim = 0.55f) {
+        ScalingLazyColumn(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 28.dp),
+        ) {
+            item { T(i.title, 19.sp, color = SK.candle) }
+            item { T(i.big ?: i.body, 15.sp, color = SK.text2, lineHeight = 22.sp) }
+            for ((index, c) in chapters(ctx).withIndex()) {
+                if (c.title.startsWith("دعاء") || c.title.startsWith("أدعية")) {
+                    item(key = index) { Toggle(c.title, "", null) { chapter = index } }
                 }
-                Spacer(Modifier.height(8.dp))
-                if (chapter != null) Pill("اقرأ", primary = true, width = 118.dp) {
-                    ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra("chapter", chapter).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                    dismiss()
-                } else Pill("تمام", primary = true, width = 118.dp) { dismiss() }
             }
         }
     }
@@ -269,53 +280,140 @@ fun PreScreen(i: Item) {
     }
 }
 
-// ---------------------------------------------------------------- 6 · «التنبيهات»: how the wrist alerts
+// ---------------------------------------------------------------- 6 · «الإعدادات»: the place, and how the wrist alerts
 private val pulseNames = listOf("نبضة التكبير", "هادية", "قوية")
+private val soundNames = mapOf(-1 to "زي الموبايل", 2 to "الأذان كامل", 1 to "تكبيرتين", 0 to "من غير صوت")
 
 @Composable
-fun AlertsPage() {
+fun AlertsPage(tick: Long, pickCity: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var v by remember { mutableIntStateOf(0) } // bumps on every change, so the rows redraw
     fun flip(key: String) { Store.set(ctx, key, !Store.on(ctx, key)); AdhanAlarm.arm(ctx); v++ }
     // Android 13+ asks for it; older watches have it on unless the owner switched it off
-    val canNotify = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    val nm = ctx.getSystemService(NotificationManager::class.java)
+    val canNotify = nm.areNotificationsEnabled()
+    val phone = Store.phoneLive(ctx)
+    var locating by remember { androidx.compose.runtime.mutableStateOf(false) }
     Sky(P.isha, dim = 0.6f) {
         ScalingLazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 26.dp)) {
-            item { T("التنبيهات", 16.sp, color = SK.candle) }
-            if (!canNotify) item { T("اسمح لسكينة بالإشعارات من إعدادات الساعة، عشان الأذان يظهر", 13.sp, color = SK.candle, lineHeight = 18.sp) }
+            item { T("الإعدادات", 16.sp, color = SK.candle) }
+            if (!canNotify) item {
+                Toggle("اسمح بالإشعارات", "عشان الأذان يوصلك", null) { openSettings(ctx, android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
+            }
+            item { Head("المكان") }
+            val usingPhone = Store.usesPhonePlace(ctx)
+            val sync = Store.lastSync(ctx)
+            item {
+                val source = if (usingPhone) "موقع الموبايل" else "موقع الساعة"
+                val updated = if (sync > 0) "آخر مزامنة: ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(sync))}" else "لم تتم المزامنة"
+                Toggle("${Store.city(ctx)} · $source", updated, null) { pickCity() }
+            }
+            if (Store.hasPhoneState(ctx) && !usingPhone) item {
+                Toggle("استخدم موقع الموبايل", "الموقع من آخر مزامنة", null) { Store.preferPhonePlace(ctx); PhoneLink.refresh(ctx); v++ }
+            }
+            if (!usingPhone || !phone) {
+                item(key = "loc$v") {
+                    Toggle(if (locating) "بندوّر…" else "استخدم مكاني", "مرة واحدة، من غير متابعة", null) {
+                        if (locating) return@Toggle
+                        if (!Where.allowed(ctx)) { pickCity(); return@Toggle }
+                        locating = true
+                        scope.launch { Where.locate(ctx); locating = false; v++ }
+                    }
+                }
+                item(key = "method$v") {
+                    Toggle("طريقة الحساب", METHODS.firstOrNull { it.first == Store.method(ctx) }?.second ?: "الهيئة المصرية", null) {
+                        val i = METHODS.indexOfFirst { it.first == Store.method(ctx) }
+                        Store.setOwnMethod(ctx, METHODS[(i + 1) % METHODS.size].first); PhoneLink.refresh(ctx); v++
+                    }
+                }
+                item(key = "asr$v") {
+                    Toggle("العصر", if (Store.ownHanafi(ctx)) "الحنفي" else "الجمهور", null) {
+                        Store.setOwnHanafi(ctx, !Store.ownHanafi(ctx)); PhoneLink.refresh(ctx); v++
+                    }
+                }
+            }
             item { Head("الأذان على الساعة") }
+            item(key = "sound$v") {
+                // «زي الموبايل» only means something with the phone app; alone, the default is the whole adhan
+                Toggle("الصوت", if (Store.soundPick(ctx) == -1 && !phone) "الأذان كامل" else soundNames[Store.soundPick(ctx)] ?: "", null) {
+                    val order = listOf(-1, 2, 1, 0)
+                    Store.setSoundPick(ctx, order[(order.indexOf(Store.soundPick(ctx)) + 1) % order.size]); v++
+                }
+            }
             item(key = "pulse$v") {
                 Toggle("النبضة", pulseNames[Store.pulse(ctx)], null) {
                     val n = (Store.pulse(ctx) + 1) % 3
                     Store.setPulse(ctx, n); AdhanAlarm.tryPulse(ctx, n); v++
                 }
             }
-            item(key = "sound$v") { Toggle("صوت من الساعة", "تكبيرتان قصيرتان", Store.on(ctx, "s_sound")) { flip("s_sound") } }
-            item(key = "screen$v") { Toggle("الشاشة تنوّر", "تمشي بعد 15 ث", Store.on(ctx, "s_screen")) { flip("s_screen") } }
+            item(key = "screen$v") { Toggle("إضاءة الشاشة", "عند وصول التنبيه", Store.on(ctx, "s_screen")) { flip("s_screen") } }
             item { Head("الصلوات") }
             for (p in P.entries) item(key = "${p.name}$v") {
                 val mode = Store.mode(ctx, p)
                 val sub = when {
                     mode == 0 -> "مقفولة في الموبايل"
                     mode == 1 -> "تنبيه هادي"
-                    Store.on(ctx, "s_sound") -> "أذان + صوت"
-                    else -> "أذان"
+                    Store.sound(ctx, p) == 2 -> "الأذان كامل"
+                    Store.sound(ctx, p) == 1 -> "تكبيرتين"
+                    else -> "نبضة بس"
                 }
                 Toggle(p.ar, sub, Store.on(ctx, "p_${p.name}") && mode > 0) { if (mode > 0) flip("p_${p.name}") }
             }
             item { Head("على الساعة كمان") }
-            item(key = "pre$v") { Toggle("قبل الأذان", "", Store.on(ctx, "pre")) { flip("pre") } }
-            item(key = "iq$v") { Toggle("الإقامة", "", Store.on(ctx, "iqama")) { flip("iqama") } }
+            item(key = "sun$v") {
+                if (Store.sunriseManagedByPhone(ctx)) {
+                    val status = if (Store.on(ctx, "sunrise")) "الشروق · على الساعة" else "الشروق · حسب إعداد الموبايل"
+                    T(status, 12.sp, color = SK.text2)
+                } else {
+                    Toggle("الشروق", "تنبيه انتهاء وقت الفجر", Store.on(ctx, "sunrise")) { flip("sunrise") }
+                }
+            }
+            if (phone) {
+                item(key = "pre$v") { Toggle("قبل الأذان", "", Store.on(ctx, "pre")) { flip("pre") } }
+                item(key = "iq$v") { Toggle("الإقامة وصلّيت؟", "", Store.on(ctx, "iqama")) { flip("iqama") } }
+            } else item(key = "iq$v") { Toggle("صلّيت؟", "بعد الأذان بنص ساعة", Store.on(ctx, "iqama")) { flip("iqama") } }
+            item(key = "end$v") { Toggle("قبل خروج وقت الصلاة", "بربع ساعة، لو ما علّمتش صلّيت", Store.on(ctx, "end")) { flip("end") } }
+            item(key = "timer$v") { Toggle("مؤقّت على شاشة اليوم", "عشر دقايق قبل الصلاة وعشر بعدها", Store.on(ctx, "prayerTimer")) { flip("prayerTimer") } }
             item(key = "ad$v") { Toggle("الأذكار", "الصباح والمساء", Store.on(ctx, "adhkar")) { flip("adhkar") } }
-            item(key = "more$v") { Toggle("باقي التذكيرات", "الكهف، الورد، المناسبات", Store.on(ctx, "more")) { flip("more") } }
+            item(key = "kahf$v") { Toggle("سورة الكهف", "تنبيه يوم الجمعة", Store.on(ctx, "kahf")) { flip("kahf") } }
+            item(key = "friday$v") { Toggle("أدعية الجمعة", "آخر ساعة قبل المغرب", Store.on(ctx, "fridayHour")) { flip("fridayHour") } }
+            item(key = "tasbih$v") { Toggle("تذكير التسبيح", "بعد الصلاة بـ15 دقيقة", Store.on(ctx, "tasbih")) { flip("tasbih") } }
+            if (phone) item(key = "more$v") { Toggle("باقي التذكيرات", "الكهف، الورد، المناسبات", Store.on(ctx, "more")) { flip("more") } }
+            item { Head("سكينة") }
+            item { Toggle("شارك سكينة", "رابط Google Play", null) { shareSakina(ctx, false) } }
+            item { Toggle("دعوة الاختبار الداخلي", "للحسابات اللي في قائمة المختبرين", null) { shareSakina(ctx, true) } }
+            if (BuildConfig.GITHUB_UPDATES) {
+                item { Toggle("تحقّق من تحديث", "إصدارات GitHub", null) { watchReleaseCheck(ctx) } }
+            }
             item { Head("جرّب") }
-            item { Toggle("جرّب الأذان", "بعد 10 ثواني · اقفل الشاشة", null) { AdhanAlarm.test(ctx, "adhan", 10_000) } }
-            item { Toggle("جرّب قبل الأذان", "دلوقتي", null) { AdhanAlarm.test(ctx, "pre") } }
-            item { Toggle("جرّب الإقامة", "دلوقتي", null) { AdhanAlarm.test(ctx, "iqama") } }
-            item { Toggle("جرّب الأذكار", "دلوقتي", null) { AdhanAlarm.test(ctx, "morning") } }
-            item { T("المواعيد نفسها من إعدادات سكينة على الموبايل", 13.sp, color = SK.text3, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp)) }
+            item { Toggle("معاينة شاشة الأذان", "تفتح الشاشة الآن", null) {
+                ctx.startActivity(Intent(ctx, AdhanActivity::class.java).putExtra("p", Store.next(ctx).first.p.name).putExtra("preview", true))
+            } }
+            item { Toggle("اختبر وصول إشعار الأذان", "بعد 10 ثوانٍ · أغلق الشاشة", null) { AdhanAlarm.test(ctx, "adhan", 10_000) } }
+            if (phone) item { Toggle("جرّب قبل الأذان", "دلوقتي", null) { AdhanAlarm.test(ctx, "pre") } }
+            item { Toggle("معاينة قارئ الأذكار", "يفتح ورد الصباح الآن", null) {
+                ctx.startActivity(Intent(ctx, ReminderActivity::class.java).putExtra("k", "morning").putExtra("title", "أذكار الصباح"))
+            } }
+            item { Toggle("اختبر وصول إشعار الأذكار", "بعد 10 ثوانٍ", null) { AdhanAlarm.test(ctx, "morning", 10_000) } }
+            item { Toggle("اختبر وصول إشعار التسبيح", "بعد 10 ثوانٍ", null) { AdhanAlarm.test(ctx, "tasbih", 10_000) } }
+            item {
+                T(if (phone) "المواعيد وأوقات التنبيه من إعدادات سكينة على الموبايل" else "سكينة شغالة على الساعة لوحدها، ولو نزّلتها على الموبايل هتتربط بيها",
+                    13.sp, color = SK.text3, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+            }
         }
     }
+}
+
+/** Opens one of the watch's settings pages for Sakina (falls back to the app's page). */
+private fun openSettings(ctx: Context, action: String) {
+    val pkg = ctx.packageName
+    val tries = listOf(
+        Intent(action).setData(android.net.Uri.parse("package:$pkg")).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg),
+        Intent(action).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg),
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(android.net.Uri.parse("package:$pkg")),
+    )
+    for (i in tries) if (runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
 }
 
 @Composable
@@ -323,7 +421,7 @@ private fun Head(t: String) = T(t, 14.sp, color = SK.candle, modifier = Modifier
 
 /** A glass row with a title, a candle subtitle, and a switch (or none, for a row that cycles). */
 @Composable
-private fun Toggle(title: String, sub: String, on: Boolean?, tap: () -> Unit) = Row(
+internal fun Toggle(title: String, sub: String, on: Boolean?, tap: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 50.dp).glass(25.dp).clickable(onClick = tap).padding(horizontal = 16.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -338,4 +436,60 @@ private fun Toggle(title: String, sub: String, on: Boolean?, tap: () -> Unit) = 
             contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
         ) { Box(Modifier.size(16.dp).background(if (on) SK.ink else Color.White.copy(alpha = 0.75f), CircleShape)) }
     }
+}
+
+@Composable
+private fun TasbihReminder() {
+    var picking by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(picking) { picking = false }
+    if (picking) TasbihPicker { picking = false } else Tasbih(true) { picking = true }
+}
+
+private fun shareSakina(ctx: Context, tester: Boolean) {
+    val store = "https://play.google.com/store/apps/details?id=app.sakina.app"
+    val text = if (tester) {
+        "جرّب سكينة على Wear OS ⌚\nافتح رابط الاختبار بحساب Google المضاف للقائمة، اضغط Become a tester، وثبّتها على ساعتك من المتجر.\nhttps://play.google.com/apps/internaltest/4697836162371306847\n$store"
+    } else "سكينة على الساعة ⌚ · الصلاة والقرآن والأذكار\n$store"
+    runCatching {
+        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text), "شارك سكينة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        ctx.getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("سكينة", text))
+        android.widget.Toast.makeText(ctx, "تم نسخ الرابط", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun watchReleaseCheck(ctx: Context) {
+    Thread {
+        val result = runCatching {
+            val connection = java.net.URL("https://api.github.com/repos/amirmhmdart/Sakina/releases/latest").openConnection()
+            connection.connectTimeout = 6000
+            connection.readTimeout = 6000
+            val version = connection.getInputStream().bufferedReader().use {
+                org.json.JSONObject(it.readText()).getString("tag_name").removePrefix("v")
+            }
+            val current = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
+            val latestParts = version.split('.').map { it.toIntOrNull() ?: 0 }
+            val currentParts = current.split('.').map { it.toIntOrNull() ?: 0 }
+            val comparison = (0..2).map { index ->
+                latestParts.getOrElse(index) { 0 }.compareTo(currentParts.getOrElse(index) { 0 })
+            }.firstOrNull { it != 0 } ?: 0
+            version.takeIf { comparison > 0 }
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            val version = result.getOrNull()
+            if (version == null) {
+                android.widget.Toast.makeText(ctx,
+                    if (result.isSuccess) "سكينة على آخر إصدار" else "تعذّر التحقق من التحديث",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                android.widget.Toast.makeText(ctx, "إصدار جديد: $version", android.widget.Toast.LENGTH_SHORT).show()
+                runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/amirmhmdart/Sakina/releases/latest"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+    }.start()
 }

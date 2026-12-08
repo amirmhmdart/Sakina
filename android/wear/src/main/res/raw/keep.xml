@@ -2,4 +2,4 @@
 <!-- Play services reads this array by name (never from code), so the resource shrinker
      used to delete it: the phone then never saw the watch and no adhan reached the wrist. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@array/android_wear_capabilities,@raw/takbir" />
+    tools:keep="@array/android_wear_capabilities,@raw/takbir,@raw/adhan_wrist,@raw/fajr_wrist" />

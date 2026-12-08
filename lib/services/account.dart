@@ -86,7 +86,7 @@ class Account extends ChangeNotifier {
   }
 
   /// Everything worth carrying to another phone, straight from local storage.
-  static const _keys = ['sakina.settings.v1', 'read.mark', 'khatma.plan', 'quran.size2', 'mushaf.size2', 'mushaf.last', 'quran.last'];
+  static const _keys = ['sakina.settings.v1', 'read.mark', 'read.pin', 'khatma.plan', 'quran.size2', 'mushaf.size2', 'mushaf.last', 'quran.last'];
 
   // Your location never leaves the phone, not even in the backup: the place stays on each phone.
   static const _settingsKey = 'sakina.settings.v1';
@@ -170,6 +170,7 @@ class Account extends ChangeNotifier {
       Settings.I.guest = false;
       await Settings.I.save();
       await ReadMark.load();
+      await StopPin.load();
       await KhatmaPlan.load();
       try {
         await Notify.rescheduleAll();

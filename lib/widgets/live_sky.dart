@@ -165,12 +165,19 @@ class _LiveSkyState extends State<LiveSky> with TickerProviderStateMixin {
 
   // A phone that can't keep up gets the lighter sky by itself (once, remembered).
   final _frames = <int>[];
+  bool _measuring = false;
+  // removing a callback that was never added (debug builds, or already removed) asserts and stops dispose
+  void _stopMeasuring() {
+    if (_measuring) SchedulerBinding.instance.removeTimingsCallback(_measure);
+    _measuring = false;
+  }
+
   void _measure(List<FrameTiming> ts) {
     for (final f in ts) {
       _frames.add(f.totalSpan.inMicroseconds);
     }
     if (_frames.length < 90) return;
-    SchedulerBinding.instance.removeTimingsCallback(_measure);
+    _stopMeasuring();
     Sky.camera.removeListener(_run);
     Sky.foreground.removeListener(_run);
     _frames.sort();
@@ -190,7 +197,17 @@ class _LiveSkyState extends State<LiveSky> with TickerProviderStateMixin {
     _refresh();
     Sky.camera.addListener(_run);
     Sky.foreground.addListener(_run);
-    if (Settings.I.skyMotion < 0 && !Settings.I.slowPhone && !kDebugMode) SchedulerBinding.instance.addTimingsCallback(_measure);
+    if (Settings.I.skyMotion < 0 && !Settings.I.slowPhone && !kDebugMode) {
+      SchedulerBinding.instance.addTimingsCallback(_measure);
+      _measuring = true;
+    }
+    _tiltOn();
+  }
+
+  /// The tilt sensor runs only while the app is in front: away, it's switched off (it used to keep
+  /// waking the phone ~60 times a second in the background).
+  void _tiltOn() {
+    if (_sub != null || !Sky.foreground.value) return;
     try {
       _sub = accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval).listen((e) {
         _target = Offset((e.x / 6).clamp(-1, 1), ((e.y - 6) / 6).clamp(-1, 1));
@@ -198,6 +215,15 @@ class _LiveSkyState extends State<LiveSky> with TickerProviderStateMixin {
         if ((n - _tilt.value).distance > 0.004) _tilt.value = n;
       }, onError: (_) {}, cancelOnError: true);
     } catch (_) {}
+  }
+
+  void _tiltFollow() {
+    if (Sky.foreground.value) {
+      _tiltOn();
+    } else {
+      _sub?.cancel();
+      _sub = null;
+    }
   }
 
   void _refresh() {
@@ -223,6 +249,7 @@ class _LiveSkyState extends State<LiveSky> with TickerProviderStateMixin {
   /// The sky moves only on the main screen (Today, camera at the first tab) and while the app is in
   /// front; leaving it freezes the last frame, so the other tabs and screens cost nothing.
   void _run() {
+    _tiltFollow();
     // the paintings are still pictures: the sky only ticks for a code-drawn scene (none at the moment)
     final go = widget.animate && !_still && Sky.foreground.value && SkyScene.backdrop(Sky.scene.value) == null;
     if (go && !_ticker.isActive) _ticker.start();
@@ -240,7 +267,7 @@ class _LiveSkyState extends State<LiveSky> with TickerProviderStateMixin {
   void dispose() {
     _sub?.cancel();
     _minute?.cancel();
-    SchedulerBinding.instance.removeTimingsCallback(_measure);
+    _stopMeasuring();
     _ticker.dispose();
     _flash.dispose();
     _tilt.dispose();
