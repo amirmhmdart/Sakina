@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/adhkar.dart';
+import '../data/numbers.dart';
 import '../data/prayer.dart';
 import '../data/settings.dart';
 import '../services/notify.dart';
@@ -97,7 +98,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('لسه', style: SK.t(14, c: SK.text3))),
-          TextButton(onPressed: () => Navigator.pop(ctx, int.tryParse(ctl.text.trim()) == x + y), child: Text('تمام', style: SK.t(15, c: SK.candle))),
+          TextButton(onPressed: () => Navigator.pop(ctx, parseInt(ctl.text) == x + y), child: Text('تمام', style: SK.t(15, c: SK.candle))),
         ],
       ),
     );
