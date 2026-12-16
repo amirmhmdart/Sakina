@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/prayer.dart';
 import '../data/mushaf.dart';
+import '../data/numbers.dart';
 import '../data/quran.dart' show minWord;
 import '../data/settings.dart';
 import '../services/audio.dart';
@@ -801,7 +802,7 @@ class _LocationSettingsState extends State<LocationSettings> {
         ),
         const SizedBox(height: 8),
         GlassButton('حفظ الإحداثيات', onTap: () async {
-          final a = double.tryParse(lat.text), b = double.tryParse(lng.text);
+          final a = parseNum(lat.text), b = parseNum(lng.text);
           if (a == null || b == null || a.abs() > 90 || b.abs() > 180) {
             setState(() => msg = 'الإحداثيات مش صحيحة');
             return;

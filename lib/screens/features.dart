@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/adhkar.dart';
+import '../data/numbers.dart';
 import '../data/quran.dart';
 import '../data/prayer.dart';
 import '../data/settings.dart';
@@ -656,7 +657,7 @@ class ZakatScreen extends StatefulWidget {
 
 class _ZakatScreenState extends State<ZakatScreen> {
   final cash = TextEditingController(), gold = TextEditingController(), goldPrice = TextEditingController(), debts = TextEditingController();
-  double v(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '')) ?? 0;
+  double v(TextEditingController c) => parseNum(c.text) ?? 0;
 
   // the gold price comes by itself: the last one saved shows at once, «تحديث» brings today's
   late final String currency = Gold.currencyAt(Settings.I.lat, Settings.I.lng);
@@ -782,7 +783,7 @@ class _SadaqaScreenState extends State<SadaqaScreen> {
         ]),
         const SizedBox(height: 8),
         PearlButton('سجّل الصدقة', onTap: () {
-          final a = double.tryParse(amount.text);
+          final a = parseNum(amount.text);
           if (a == null) return;
           HapticFeedback.mediumImpact();
           setState(() => log.insert(0, {'a': a, 'n': note.text, 'd': DateTime.now().toIso8601String().substring(0, 10)}));
